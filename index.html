@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat App</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b141a" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="auth-screen" class="card">
+    <h2>Chat App</h2>
+    <p>Google ya Email se login karo</p>
+    <button id="google-login-btn">Continue with Google</button>
+    <hr />
+    <input id="email-input" type="email" placeholder="Email" />
+    <input id="password-input" type="password" placeholder="Password (min 6 chars)" />
+    <div class="row">
+      <button id="login-btn">Login</button>
+      <button id="signup-btn" class="secondary">Sign Up</button>
+    </div>
+    <p id="auth-status"></p>
+  </div>
+
+  <div id="chat-screen" class="hidden">
+    <header class="topbar">
+      <div>
+        <strong id="user-label">User</strong>
+        <small id="server-status">Connecting...</small>
+      </div>
+      <button id="logout-btn" class="small">Logout</button>
+    </header>
+
+    <div class="room-bar">
+      <input id="chat-id-input" type="text" placeholder="Chat Room ID (e.g. room-1)" value="room-1" />
+      <button id="join-room-btn" class="small">Join</button>
+    </div>
+
+    <main id="messages"></main>
+
+    <footer class="composer">
+      <label class="upload-btn" title="Send Image">
+        📷
+        <input id="file-input" type="file" accept="image/*,video/*" hidden />
+      </label>
+      <input id="msg-input" type="text" placeholder="Message likho..." />
+      <button id="send-btn">Send</button>
+    </footer>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
