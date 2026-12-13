@@ -3,50 +3,238 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chat App</title>
+  <title>PulseConnect — Messaging & Calls</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0b141a" />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="auth-screen" class="card">
-    <h2>Chat App</h2>
-    <p>Google ya Email se login karo</p>
-    <button id="google-login-btn">Continue with Google</button>
-    <hr />
-    <input id="email-input" type="email" placeholder="Email" />
-    <input id="password-input" type="password" placeholder="Password (min 6 chars)" />
-    <div class="row">
-      <button id="login-btn">Login</button>
-      <button id="signup-btn" class="secondary">Sign Up</button>
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-mark">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <h1>PulseConnect</h1>
+      <p class="muted">Secure messaging, permanent IDs, and live audio/video rooms.</p>
+
+      <button id="google-login-btn" class="btn btn-outline full">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+        Continue with Google
+      </button>
+
+      <div class="divider"><span>or sign in with email</span></div>
+
+      <input id="email-input" type="email" placeholder="Email address" />
+      <input id="password-input" type="password" placeholder="Password (minimum 6 characters)" />
+      <div class="row">
+        <button id="login-btn" class="btn btn-primary flex-1">Sign In</button>
+        <button id="signup-btn" class="btn btn-soft flex-1">Create Account</button>
+      </div>
+      <p id="auth-status" class="status-text"></p>
     </div>
-    <p id="auth-status"></p>
   </div>
 
-  <div id="chat-screen" class="hidden">
-    <header class="topbar">
-      <div>
-        <strong id="user-label">User</strong>
-        <small id="server-status">Connecting...</small>
+  <!-- Main Workspace -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="self-summary" id="open-profile-btn" title="Manage Profile">
+          <div class="avatar" id="self-avatar">U</div>
+          <div class="self-meta">
+            <strong id="self-name">Loading...</strong>
+            <span id="self-handle" class="muted-xs">@username • ID: --</span>
+          </div>
+        </div>
+        <div class="icon-actions">
+          <button id="new-call-room-btn" class="icon-btn" title="Create Public/Private Call">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </button>
+          <button id="profile-gear-btn" class="icon-btn" title="Profile Settings">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button id="logout-btn" class="icon-btn danger" title="Sign Out">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
       </div>
-      <button id="logout-btn" class="small">Logout</button>
-    </header>
 
-    <div class="room-bar">
-      <input id="chat-id-input" type="text" placeholder="Chat Room ID (e.g. room-1)" value="room-1" />
-      <button id="join-room-btn" class="small">Join</button>
+      <!-- Search -->
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="search-users-input" type="text" placeholder="Search @username, name, or ID..." />
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="people">Directory (<span id="user-count">0</span>)</button>
+        <button class="tab" data-tab="rooms">Live Calls (<span id="room-count">0</span>)</button>
+      </div>
+
+      <!-- Lists -->
+      <div id="people-tab" class="list-area">
+        <div class="chat-item active" id="global-chat-item">
+          <div class="avatar group-av">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div class="item-info">
+            <div class="item-top">
+              <strong>Global Community</strong>
+              <span class="badge">Public</span>
+            </div>
+            <p class="muted-xs">Everyone registered on the platform</p>
+          </div>
+        </div>
+        <div id="users-list"></div>
+      </div>
+
+      <div id="rooms-tab" class="list-area hidden">
+        <div class="room-cta">
+          <button id="start-public-call-btn" class="btn btn-primary full">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Start Public Voice / Video Room
+          </button>
+        </div>
+        <div id="public-rooms-list"></div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Pane -->
+    <section id="chat-pane" class="chat-pane">
+      <header class="chat-header">
+        <div class="header-left">
+          <button id="mobile-back-btn" class="icon-btn mobile-only" title="Back">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="avatar" id="peer-avatar">G</div>
+          <div>
+            <strong id="peer-title">Global Community</strong>
+            <span id="peer-subtitle" class="muted-xs">Connecting...</span>
+          </div>
+        </div>
+        <div id="direct-call-actions" class="header-actions hidden">
+          <button id="voice-call-btn" class="icon-btn" title="Voice Call">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <button id="video-call-btn" class="icon-btn" title="Video Call">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="messages" class="messages-feed"></main>
+
+      <!-- Reply Bar -->
+      <div id="reply-bar" class="reply-bar hidden">
+        <div>
+          <small>Replying to</small>
+          <p id="reply-bar-text"></p>
+        </div>
+        <button id="cancel-reply-btn" class="icon-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Composer -->
+      <footer class="composer">
+        <label class="icon-btn" title="Attach Photo or Video">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          <input id="file-input" type="file" accept="image/*,video/*" hidden />
+        </label>
+        <button id="view-once-toggle" class="icon-btn" title="Toggle View-Once Media">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/></svg>
+        </button>
+        <input id="msg-input" type="text" placeholder="Write a message..." />
+        <button id="send-btn" class="btn btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Profile & Permanent ID</h3>
+        <button id="close-profile-modal" class="icon-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="perm-id-box">
+        <span>Permanent Numeric ID (Never Changes)</span>
+        <strong id="modal-perm-id">--</strong>
+      </div>
+      <label class="field-label">Display Name</label>
+      <input id="edit-display-name" type="text" placeholder="Your full name" />
+      <label class="field-label">Username (Unique @handle)</label>
+      <input id="edit-username" type="text" placeholder="username" />
+      <label class="field-label">Bio</label>
+      <input id="edit-bio" type="text" placeholder="Short bio..." />
+      <label class="field-label">Profile Photo</label>
+      <input id="avatar-file-input" type="file" accept="image/*" />
+      <p id="profile-msg" class="status-text"></p>
+      <button id="save-profile-btn" class="btn btn-primary full">Save Changes</button>
     </div>
+  </div>
 
-    <main id="messages"></main>
+  <!-- Create Public/Private Call Room Modal -->
+  <div id="create-room-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Start Group Voice / Video Call</h3>
+        <button id="close-room-modal" class="icon-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <label class="field-label">Room Title</label>
+      <input id="room-title-input" type="text" placeholder="e.g. Study & Hangout Room" />
+      <label class="field-label">Call Mode</label>
+      <select id="room-type-select">
+        <option value="video">Video + Voice Call</option>
+        <option value="audio">Voice Only Call</option>
+      </select>
+      <label class="field-label">Privacy</label>
+      <select id="room-privacy-select">
+        <option value="public">Public (Anyone in directory can join)</option>
+        <option value="private">Private (Only via direct invite)</option>
+      </select>
+      <button id="launch-room-btn" class="btn btn-primary full">Launch Call Room</button>
+    </div>
+  </div>
 
-    <footer class="composer">
-      <label class="upload-btn" title="Send Image">
-        📷
-        <input id="file-input" type="file" accept="image/*,video/*" hidden />
-      </label>
-      <input id="msg-input" type="text" placeholder="Message likho..." />
-      <button id="send-btn">Send</button>
-    </footer>
+  <!-- Incoming Call Banner -->
+  <div id="incoming-call-modal" class="modal hidden">
+    <div class="modal-card center">
+      <h3 id="incoming-caller-name">Incoming Call</h3>
+      <p id="incoming-call-type" class="muted">Video Call</p>
+      <div class="row">
+        <button id="accept-call-btn" class="btn btn-primary flex-1">Accept</button>
+        <button id="decline-call-btn" class="btn btn-danger flex-1">Decline</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Call Overlay -->
+  <div id="call-overlay" class="call-overlay hidden">
+    <div class="call-top">
+      <div>
+        <strong id="active-call-title">Call Room</strong>
+        <span id="active-call-count" class="muted-xs">1 participant</span>
+      </div>
+      <button id="leave-call-btn" class="btn btn-danger">End Call</button>
+    </div>
+    <div id="video-grid" class="video-grid">
+      <div class="video-tile">
+        <video id="local-video" autoplay muted playsinline></video>
+        <span class="tile-label">You</span>
+      </div>
+    </div>
+    <div class="call-controls">
+      <button id="toggle-mic-btn" class="control-pill active">Mute Mic</button>
+      <button id="toggle-cam-btn" class="control-pill active">Camera Off</button>
+    </div>
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
