@@ -1,231 +1,172 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PulseConnect</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PulseConnect — Phase 2</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#ffffff" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="auth-view" class="auth-wrap">
-    <div class="auth-panel">
-      <div class="mark">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  <div id="auth-screen" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-row">
+        <span class="svg-badge" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </span>
+        <div>
+          <h1>PulseConnect</h1>
+          <span class="muted-xs">Phase 2: Contacts, Friends & Presence</span>
+        </div>
       </div>
-      <h1>PulseConnect</h1>
-      <p class="sub">Messaging, groups, status updates, and calls</p>
-      <button id="btn-google" class="btn btn-border full">Continue with Google</button>
-      <button id="btn-guest" class="btn btn-soft full">Continue as Guest</button>
-      <div class="line-or"><span>or email</span></div>
-      <input id="auth-email" type="email" placeholder="Email" />
-      <input id="auth-pass" type="password" placeholder="Password (min 6 chars)" />
+
+      <button id="btn-google" type="button" class="btn btn-outline full">Google se Login</button>
+      <button id="btn-guest" type="button" class="btn btn-soft full">Guest Login</button>
+
+      <div class="or-line"><span>ya Email / Password</span></div>
+
+      <input id="auth-email" type="email" autocomplete="email" placeholder="Email address" />
+      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password (kam se kam 6 akshar)" />
       <div class="row">
-        <button id="btn-login" class="btn btn-primary flex-1">Sign In</button>
-        <button id="btn-signup" class="btn btn-soft flex-1">Register</button>
+        <button id="btn-login" type="button" class="btn btn-primary flex-1">Login</button>
+        <button id="btn-signup" type="button" class="btn btn-soft flex-1">Sign Up</button>
       </div>
-      <p id="auth-msg" class="note"></p>
+      <div class="row">
+        <button id="btn-reset-pass" type="button" class="link-btn">Password Reset</button>
+      </div>
+      <p id="auth-msg" class="feedback"></p>
     </div>
   </div>
 
-  <div id="app-view" class="workspace hidden">
-    <aside id="left-col" class="left-col">
-      <div class="me-bar">
-        <div id="me-trigger" class="me-click">
-          <div id="me-av" class="av">U</div>
-          <div class="me-txt">
-            <strong id="me-name">Account</strong>
-            <span id="me-meta">@handle • ID: --</span>
-          </div>
-        </div>
-        <div class="bar-icons">
-          <button id="btn-new-group" class="ibtn" title="New Group">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          </button>
-          <button id="btn-new-status" class="ibtn" title="Post Status">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-          </button>
-          <button id="btn-new-call" class="ibtn" title="Start Call Room">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-          </button>
-          <button id="btn-logout" class="ibtn" title="Sign Out">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          </button>
+  <div id="app-screen" class="shell hidden">
+    <header class="topbar">
+      <div id="open-profile-card" class="me-card" role="button" tabindex="0">
+        <div id="me-avatar" class="avatar">U</div>
+        <div class="me-text">
+          <strong id="me-name">Loading...</strong>
+          <span id="me-id-line" class="muted-xs">@username • ID: --</span>
         </div>
       </div>
-
-      <div class="search-bar">
-        <input id="search-box" type="text" placeholder="Search name, @username, or ID..." />
-      </div>
-
-      <div class="tab-strip">
-        <button class="tbtn active" data-p="people">People (<span id="cnt-people">0</span>)</button>
-        <button class="tbtn" data-p="groups">Groups (<span id="cnt-groups">0</span>)</button>
-        <button class="tbtn" data-p="status">Status (<span id="cnt-status">0</span>)</button>
-        <button class="tbtn" data-p="calls">Calls (<span id="cnt-calls">0</span>)</button>
-      </div>
-
-      <div id="pane-people" class="list-scroll">
-        <div id="row-global" class="item active">
-          <div class="av">G</div>
-          <div class="item-body">
-            <div class="item-top"><strong>Global Room</strong><span class="chip">All Users</span></div>
-            <span class="sub">Everyone registered</span>
-          </div>
-        </div>
-        <div id="list-people"></div>
-      </div>
-
-      <div id="pane-groups" class="list-scroll hidden">
-        <div id="list-groups"></div>
-      </div>
-
-      <div id="pane-status" class="list-scroll hidden">
-        <div id="list-status"></div>
-      </div>
-
-      <div id="pane-calls" class="list-scroll hidden">
-        <div id="list-calls"></div>
-      </div>
-    </aside>
-
-    <section class="right-col">
-      <header class="chat-head">
-        <div class="chat-head-l">
-          <button id="btn-back" class="ibtn mobile-only" title="Back">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
-          <div id="peer-av" class="av">G</div>
-          <div>
-            <strong id="peer-title">Global Room</strong>
-            <span id="peer-sub" class="sub">Online</span>
-          </div>
-        </div>
-        <div class="bar-icons">
-          <button id="btn-friend-act" class="btn btn-soft sm hidden"></button>
-          <button id="btn-block-act" class="btn btn-soft sm hidden"></button>
-          <button id="btn-group-info" class="btn btn-soft sm hidden">Members</button>
-          <button id="btn-voice-dm" class="ibtn hidden" title="Voice Call">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          </button>
-          <button id="btn-video-dm" class="ibtn hidden" title="Video Call">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-          </button>
-        </div>
-      </header>
-
-      <main id="msgs" class="msgs"></main>
-
-      <div id="reply-strip" class="reply-strip hidden">
-        <span id="reply-label"></span>
-        <button id="reply-clear" class="ibtn">x</button>
-      </div>
-
-      <footer class="input-bar">
-        <label class="ibtn" title="Media">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          <input id="file-pick" type="file" accept="image/*,video/*" hidden />
-        </label>
-        <button id="btn-mic-note" class="ibtn" title="Voice Note">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+      <div class="top-actions">
+        <button id="btn-invite-app" type="button" class="btn btn-soft sm">Invite Link</button>
+        <button id="btn-edit-profile" type="button" class="icon-btn" title="Profile Edit">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
-        <button id="btn-map" class="ibtn" title="Location">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <button id="btn-logout" type="button" class="icon-btn danger" title="Logout">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
-        <button id="btn-vo" class="ibtn" title="View Once">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
-        </button>
-        <input id="msg-box" type="text" placeholder="Message..." />
-        <button id="btn-send" class="btn btn-primary">Send</button>
-      </footer>
-    </section>
+      </div>
+    </header>
+
+    <div id="conn-banner" class="conn-banner hidden">
+      <span id="conn-text">Server se connect ho raha hai...</span>
+      <button id="btn-retry-conn" type="button" class="btn btn-soft sm">Retry</button>
+    </div>
+
+    <div id="guest-banner" class="guest-banner hidden">
+      <span>Guest account active. Permanent save ke liye Google se link karo.</span>
+      <button id="btn-upgrade-google" type="button" class="btn btn-primary sm">Google se Link</button>
+    </div>
+
+    <div class="search-wrap">
+      <input id="contact-search" type="text" placeholder="Naam, @username ya Permanent ID se khojein..." />
+      <div class="filter-row">
+        <button class="fbtn active" data-filter="all" type="button">Sabhi (<span id="cnt-all">0</span>)</button>
+        <button class="fbtn" data-filter="friends" type="button">Friends (<span id="cnt-friends">0</span>)</button>
+        <button class="fbtn" data-filter="requests" type="button">Requests (<span id="cnt-req">0</span>)</button>
+        <button class="fbtn" data-filter="favs" type="button">Favourites (<span id="cnt-favs">0</span>)</button>
+        <button class="fbtn" data-filter="blocked" type="button">Blocked (<span id="cnt-blocked">0</span>)</button>
+      </div>
+    </div>
+
+    <main id="contacts-content" class="content">
+      <div id="feedback-toast" class="toast hidden"></div>
+      <div id="users-list" class="users-list">
+        <div class="skeleton"></div>
+      </div>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <button class="bnav active" data-nav="chats" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Chats</span>
+      </button>
+      <button class="bnav" data-nav="status" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Status</span>
+      </button>
+      <button class="bnav" data-nav="calls" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        <span>Calls</span>
+      </button>
+      <button class="bnav" data-nav="settings" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Profile Modal -->
-  <div id="m-profile" class="modal hidden">
-    <div class="mcard">
-      <div class="mtop"><h3>Profile</h3><button id="x-profile" class="ibtn">x</button></div>
-      <div class="id-box"><span>Permanent ID</span><strong id="m-pid">--</strong></div>
-      <label class="lbl">Name</label><input id="m-name" type="text" />
-      <label class="lbl">Username</label><input id="m-user" type="text" />
-      <label class="lbl">Bio</label><input id="m-bio" type="text" />
-      <label class="lbl">Avatar</label><input id="m-av-file" type="file" accept="image/*" />
-      <p id="m-pnote" class="note"></p>
-      <button id="m-psave" class="btn btn-primary full">Save</button>
-    </div>
-  </div>
-
-  <!-- Group Create Modal -->
-  <div id="m-group" class="modal hidden">
-    <div class="mcard">
-      <div class="mtop"><h3>Create Group</h3><button id="x-group" class="ibtn">x</button></div>
-      <label class="lbl">Name</label><input id="g-title" type="text" />
-      <label class="lbl">Description</label><input id="g-about" type="text" />
-      <label class="lbl">Type</label>
-      <select id="g-type">
-        <option value="public">Public</option>
-        <option value="private">Private</option>
-      </select>
-      <button id="g-submit" class="btn btn-primary full">Create</button>
-    </div>
-  </div>
-
-  <!-- Group Members Modal -->
-  <div id="m-gmembers" class="modal hidden">
-    <div class="mcard">
-      <div class="mtop"><h3 id="gm-title">Members</h3><button id="x-gmembers" class="ibtn">x</button></div>
-      <div id="gm-list" class="gm-list"></div>
-    </div>
-  </div>
-
-  <!-- Status Modal -->
-  <div id="m-status" class="modal hidden">
-    <div class="mcard">
-      <div class="mtop"><h3>Post Status</h3><button id="x-status" class="ibtn">x</button></div>
-      <label class="lbl">Caption</label><input id="s-cap" type="text" placeholder="What's on your mind?" />
-      <label class="lbl">Photo / Video (Optional)</label><input id="s-file" type="file" accept="image/*,video/*" />
-      <button id="s-submit" class="btn btn-primary full">Publish</button>
-    </div>
-  </div>
-
-  <!-- Call Create Modal -->
-  <div id="m-call" class="modal hidden">
-    <div class="mcard">
-      <div class="mtop"><h3>Start Call Room</h3><button id="x-call" class="ibtn">x</button></div>
-      <label class="lbl">Room Title</label><input id="c-name" type="text" placeholder="Room name" />
-      <label class="lbl">Mode</label>
-      <select id="c-mode"><option value="video">Video + Voice</option><option value="audio">Voice Only</option></select>
-      <label class="lbl">Visibility</label>
-      <select id="c-vis"><option value="public">Public</option><option value="private">Private</option></select>
-      <button id="c-go" class="btn btn-primary full">Start</button>
-    </div>
-  </div>
-
-  <!-- Incoming Call -->
-  <div id="m-inc" class="modal hidden">
-    <div class="mcard center">
-      <h3 id="inc-who">Incoming Call</h3>
-      <p id="inc-kind" class="sub"></p>
-      <div class="row">
-        <button id="inc-yes" class="btn btn-primary flex-1">Accept</button>
-        <button id="inc-no" class="btn btn-danger flex-1">Decline</button>
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Profile Edit</h3>
+        <button id="close-profile-modal" type="button" class="icon-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
+      <div class="perm-box">
+        <span class="muted-xs">Permanent Numeric ID (Kabhi nahi badalta)</span>
+        <strong id="edit-perm-id">--</strong>
+      </div>
+      <label class="lbl">Naam</label>
+      <input id="edit-name" type="text" placeholder="Apna naam" />
+      <label class="lbl">Username (@handle)</label>
+      <input id="edit-username" type="text" placeholder="username_123" />
+      <label class="lbl">Bio</label>
+      <input id="edit-bio" type="text" placeholder="Short bio" />
+      <div class="row">
+        <div class="flex-1">
+          <label class="lbl">Birthday</label>
+          <input id="edit-birthday" type="date" />
+        </div>
+        <div class="flex-1">
+          <label class="lbl">Link</label>
+          <input id="edit-website" type="url" placeholder="https://..." />
+        </div>
+      </div>
+      <label class="lbl">Profile Photo + Square Crop</label>
+      <input id="edit-photo-file" type="file" accept="image/*" />
+      <canvas id="crop-canvas" width="240" height="240" class="crop-canvas hidden"></canvas>
+      <div id="crop-controls" class="row hidden">
+        <label class="lbl flex-1">Crop Zoom
+          <input id="crop-zoom" type="range" min="1" max="2.5" step="0.05" value="1" />
+        </label>
+        <button id="btn-remove-photo" type="button" class="btn btn-soft sm">Photo Hatao</button>
+      </div>
+      <div id="old-avatars" class="old-avatars"></div>
+      <p id="edit-status" class="feedback"></p>
+      <button id="btn-save-profile" type="button" class="btn btn-primary full">Save Profile</button>
     </div>
   </div>
 
-  <!-- Call Stage -->
-  <div id="call-stage" class="call-stage hidden">
-    <div class="call-top">
-      <div><strong id="stage-title">Call</strong><span id="stage-cnt" class="sub">1 connected</span></div>
-      <button id="stage-end" class="btn btn-danger">End</button>
-    </div>
-    <div id="stage-grid" class="stage-grid">
-      <div class="vtile"><video id="me-vid" autoplay muted playsinline></video><span class="vtag">You</span></div>
-    </div>
-    <div class="call-bot">
-      <button id="stage-mic" class="btn btn-soft">Mute Mic</button>
-      <button id="stage-cam" class="btn btn-soft">Camera Off</button>
+  <!-- Contact Detail / Report Modal -->
+  <div id="contact-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="cm-title">Contact Details</h3>
+        <button id="close-contact-modal" type="button" class="icon-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="cm-body" class="cm-body"></div>
+      <label class="lbl">Report Reason (Zaroorat ho to)</label>
+      <input id="cm-report-reason" type="text" placeholder="Spam, abuse ya galat account..." />
+      <div class="row">
+        <button id="cm-share-btn" type="button" class="btn btn-soft flex-1">Contact Share</button>
+        <button id="cm-report-btn" type="button" class="btn btn-soft flex-1">Report</button>
+      </div>
     </div>
   </div>
 
