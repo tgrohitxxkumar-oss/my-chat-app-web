@@ -90,37 +90,37 @@ function syncUserNow() {
 
 // Auth
 document.getElementById("btn-google").onclick = async () => {
-  try { authMsg.textContent = "Google sign-in..."; await signInWithPopup(auth, googleProvider); }
+  try { authMsg.textContent = "Signing in with Google..."; await signInWithPopup(auth, googleProvider); }
   catch (e) { authMsg.textContent = e.message; }
 };
 document.getElementById("btn-guest").onclick = async () => {
-  try { authMsg.textContent = "Guest login..."; await signInAnonymously(auth); }
+  try { authMsg.textContent = "Starting guest session..."; await signInAnonymously(auth); }
   catch (e) { authMsg.textContent = e.message; }
 };
 document.getElementById("btn-login").onclick = async () => {
   const email = document.getElementById("auth-email").value.trim();
   const pass = document.getElementById("auth-pass").value;
-  if (!email || !pass) { authMsg.textContent = "Email aur password daalo."; return; }
-  try { authMsg.textContent = "Login ho raha hai..."; await signInWithEmailAndPassword(auth, email, pass); }
+  if (!email || !pass) { authMsg.textContent = "Enter email and password."; return; }
+  try { authMsg.textContent = "Signing in..."; await signInWithEmailAndPassword(auth, email, pass); }
   catch (e) { authMsg.textContent = e.message; }
 };
 document.getElementById("btn-signup").onclick = async () => {
   const email = document.getElementById("auth-email").value.trim();
   const pass = document.getElementById("auth-pass").value;
-  if (!email || pass.length < 6) { authMsg.textContent = "Valid email aur 6+ char password daalo."; return; }
+  if (!email || pass.length < 6) { authMsg.textContent = "Enter a valid email and 6+ char password."; return; }
   try {
-    authMsg.textContent = "Account ban raha hai...";
+    authMsg.textContent = "Creating account...";
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     if (cred.user) {
       await sendEmailVerification(cred.user);
-      authMsg.textContent = "Account bana. Verification email bhej diya gaya hai.";
+      authMsg.textContent = "Account created. Verification email sent.";
     }
   } catch (e) { authMsg.textContent = e.message; }
 };
 document.getElementById("btn-reset-pass").onclick = async () => {
   const email = document.getElementById("auth-email").value.trim();
-  if (!email) { authMsg.textContent = "Pehle email box mein email likho."; return; }
-  try { await sendPasswordResetEmail(auth, email); authMsg.textContent = "Reset email bhej diya gaya."; }
+  if (!email) { authMsg.textContent = "Enter your email first."; return; }
+  try { await sendPasswordResetEmail(auth, email); authMsg.textContent = "Password reset email sent."; }
   catch (e) { authMsg.textContent = e.message; }
 };
 document.getElementById("btn-upgrade-google").onclick = async () => {
@@ -145,7 +145,7 @@ onAuthStateChanged(auth, (u) => {
       syncUserNow();
     } else {
       connBanner.classList.remove("hidden");
-      connText.textContent = "Server jaag raha hai (Connecting)...";
+      connText.textContent = "Connecting to server...";
     }
   } else {
     myProfile = null;
@@ -157,7 +157,7 @@ onAuthStateChanged(auth, (u) => {
 
 socket.on("connect", () => { connBanner.classList.add("hidden"); syncUserNow(); });
 socket.on("disconnect", () => {
-  if (fbUser) { connBanner.classList.remove("hidden"); connText.textContent = "Connection toota, reconnect ho raha hai..."; }
+  if (fbUser) { connBanner.classList.remove("hidden"); connText.textContent = "Disconnected. Reconnecting..."; }
 });
 document.getElementById("btn-retry-conn").onclick = () => { socket.connect(); syncUserNow(); };
 socket.on("auth_error", (m) => { connBanner.classList.remove("hidden"); connText.textContent = m; });
@@ -166,9 +166,10 @@ socket.on("contact_feedback", (m) => showToast(m));
 socket.on("profile_ready", (p) => {
   if (!p) return;
   myProfile = p;
-  document.getElementById("me-name").textContent = p.display_name || "Member";
+  const shownName = p.display_name || p.name || p.username || "Member";
+  document.getElementById("me-name").textContent = shownName;
   document.getElementById("me-id-line").textContent = `@${p.username} • ID: ${p.perm_id}`;
-  setAvatar(document.getElementById("me-avatar"), p.display_name || p.username, p.avatar_url, Boolean(p.is_online));
+  setAvatar(document.getElementById("me-avatar"), shownName, p.avatar_url, Boolean(p.is_online));
 });
 
 socket.on("contacts_state", (st) => {
@@ -234,8 +235,9 @@ function renderContacts() {
     if (activeFilter === "blocked" && !bl) return false;
 
     if (!q) return true;
+    const uName = u.display_name || u.name || "";
     return (
-      (u.display_name || "").toLowerCase().includes(q) ||
+      uName.toLowerCase().includes(q) ||
       (u.username || "").toLowerCase().includes(q) ||
       String(u.perm_id || "").includes(q)
     );
@@ -245,7 +247,7 @@ function renderContacts() {
   listEl.innerHTML = "";
 
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="user-card"><span class="muted-xs">Is filter ya search mein koi user nahi mila.</span></div>`;
+    listEl.innerHTML = `<div class="user-card"><span class="muted-xs">No users match this filter or search.</span></div>`;
     return;
   }
 
@@ -253,6 +255,7 @@ function renderContacts() {
     const rel = getRel(u.uid).state;
     const bl = isBlockedByMe(u.uid);
     const fv = isFav(u.uid);
+    const shownName = u.display_name || u.name || u.username || "Member";
 
     const card = document.createElement("div");
     card.className = "user-card";
@@ -264,11 +267,11 @@ function renderContacts() {
     left.className = "uc-left";
     const av = document.createElement("div");
     av.className = "avatar";
-    setAvatar(av, u.display_name || u.username, u.avatar_url, Boolean(u.is_online));
+    setAvatar(av, shownName, u.avatar_url, Boolean(u.is_online));
 
     const meta = document.createElement("div");
     meta.innerHTML = `
-      <strong>${esc(u.display_name || u.username)}</strong>
+      <strong>${esc(shownName)}</strong>
       <span class="muted-xs selectable">@${esc(u.username)} • ID: ${esc(u.perm_id)}</span>
       <span class="muted-xs">${esc(formatLastSeen(u.last_seen, Boolean(u.is_online)))}</span>
     `;
@@ -348,14 +351,15 @@ document.querySelectorAll(".fbtn").forEach((b) => {
 // Invite & Contact Share
 document.getElementById("btn-invite-app").onclick = async () => {
   const url = `${location.origin}${location.pathname}?ref=${encodeURIComponent(myProfile?.perm_id || "")}`;
-  try { await navigator.clipboard.writeText(url); showToast("Invite link copy ho gaya."); }
+  try { await navigator.clipboard.writeText(url); showToast("Invite link copied."); }
   catch { prompt("Invite link:", url); }
 };
 
 const contactModal = document.getElementById("contact-modal");
 function openContactModal(u) {
   selectedContact = u;
-  document.getElementById("cm-title").textContent = u.display_name || u.username;
+  const shownName = u.display_name || u.name || u.username || "Member";
+  document.getElementById("cm-title").textContent = shownName;
   document.getElementById("cm-report-reason").value = "";
   document.getElementById("cm-body").innerHTML = `
     <div><strong>Permanent ID:</strong> <span class="selectable">${esc(u.perm_id)}</span></div>
@@ -370,8 +374,9 @@ document.getElementById("close-contact-modal").onclick = () => contactModal.clas
 
 document.getElementById("cm-share-btn").onclick = async () => {
   if (!selectedContact) return;
-  const info = `${selectedContact.display_name} (@${selectedContact.username}) • ID: ${selectedContact.perm_id}`;
-  try { await navigator.clipboard.writeText(info); showToast("Contact detail copy ho gaya."); }
+  const shownName = selectedContact.display_name || selectedContact.name || selectedContact.username;
+  const info = `${shownName} (@${selectedContact.username}) • ID: ${selectedContact.perm_id}`;
+  try { await navigator.clipboard.writeText(info); showToast("Contact copied."); }
   catch { prompt("Contact:", info); }
 };
 
@@ -396,7 +401,7 @@ function openProfileModal() {
   document.getElementById("crop-controls").classList.add("hidden");
   document.getElementById("edit-photo-file").value = "";
   document.getElementById("edit-perm-id").textContent = myProfile.perm_id;
-  document.getElementById("edit-name").value = myProfile.display_name || "";
+  document.getElementById("edit-name").value = myProfile.display_name || myProfile.name || "";
   document.getElementById("edit-username").value = myProfile.username || "";
   document.getElementById("edit-bio").value = myProfile.bio || "";
   document.getElementById("edit-birthday").value = myProfile.birthday || "";
@@ -414,7 +419,7 @@ function openProfileModal() {
       removePhotoFlag = false;
       croppedBlob = null;
       histBox.dataset.chosen = url;
-      document.getElementById("edit-status").textContent = "Purani photo chuni gayi. Save dabao.";
+      document.getElementById("edit-status").textContent = "Previous photo selected. Click Save Profile.";
     };
     histBox.appendChild(img);
   });
@@ -461,7 +466,7 @@ document.getElementById("btn-remove-photo").onclick = () => {
   loadedCropImg = null;
   cropCanvas.classList.add("hidden");
   document.getElementById("crop-controls").classList.add("hidden");
-  document.getElementById("edit-status").textContent = "Photo hatane ke liye Save dabao.";
+  document.getElementById("edit-status").textContent = "Click Save Profile to remove photo.";
 };
 
 async function uploadToCloudinary(blobOrFile) {
@@ -476,14 +481,14 @@ async function uploadToCloudinary(blobOrFile) {
 document.getElementById("btn-save-profile").onclick = async () => {
   if (!fbUser || !myProfile) return;
   const st = document.getElementById("edit-status");
-  st.textContent = "Save ho raha hai...";
+  st.textContent = "Saving...";
   let avatarUrl = myProfile.avatar_url || "";
   const chosenOld = document.getElementById("old-avatars").dataset.chosen;
 
   if (removePhotoFlag) avatarUrl = "";
   else if (croppedBlob) {
     const up = await uploadToCloudinary(croppedBlob);
-    if (!up) { st.textContent = "Photo upload fail hua."; return; }
+    if (!up) { st.textContent = "Photo upload failed."; return; }
     avatarUrl = up;
   } else if (chosenOld) avatarUrl = chosenOld;
 
@@ -505,7 +510,7 @@ socket.on("profile_result", (res) => {
     st.textContent = res.message || "Saved";
     setTimeout(() => profileModal.classList.add("hidden"), 450);
   } else {
-    st.textContent = res?.error || "Save nahi ho paya.";
+    st.textContent = res?.error || "Could not save profile.";
   }
 });
 
@@ -514,7 +519,7 @@ document.querySelectorAll(".bnav").forEach((b) => {
     document.querySelectorAll(".bnav").forEach((x) => x.classList.remove("active"));
     b.classList.add("active");
     if (b.dataset.nav !== "chats") {
-      showToast(`${b.dataset.nav.toUpperCase()} aane wale phases mein aayega. Abhi Phase 2 active hai.`);
+      showToast(`${b.dataset.nav.toUpperCase()} will be added in upcoming phases.`);
     }
   };
 });
