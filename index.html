@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Auth View -->
   <div id="auth-screen" class="auth-wrap">
     <div class="auth-card">
       <div class="brand-row">
@@ -17,7 +18,7 @@
         </span>
         <div>
           <h1>PulseConnect</h1>
-          <span class="muted-xs">Accounts, Permanent ID & Contacts</span>
+          <span class="muted-xs">Messaging, Contacts & Permanent History</span>
         </div>
       </div>
 
@@ -39,26 +40,8 @@
     </div>
   </div>
 
+  <!-- Main Workspace -->
   <div id="app-screen" class="shell hidden">
-    <header class="topbar">
-      <div id="open-profile-card" class="me-card" role="button" tabindex="0">
-        <div id="me-avatar" class="avatar">U</div>
-        <div class="me-text">
-          <strong id="me-name">Loading...</strong>
-          <span id="me-id-line" class="muted-xs">@username • ID: --</span>
-        </div>
-      </div>
-      <div class="top-actions">
-        <button id="btn-invite-app" type="button" class="btn btn-soft sm">Invite Link</button>
-        <button id="btn-edit-profile" type="button" class="icon-btn" title="Edit Profile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-        </button>
-        <button id="btn-logout" type="button" class="icon-btn danger" title="Sign Out">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        </button>
-      </div>
-    </header>
-
     <div id="conn-banner" class="conn-banner hidden">
       <span id="conn-text">Connecting to server...</span>
       <button id="btn-retry-conn" type="button" class="btn btn-soft sm">Retry</button>
@@ -69,104 +52,252 @@
       <button id="btn-upgrade-google" type="button" class="btn btn-primary sm">Link Google</button>
     </div>
 
-    <div class="search-wrap">
-      <input id="contact-search" type="text" placeholder="Search name, @username, or Permanent ID..." />
-      <div class="filter-row">
-        <button class="fbtn active" data-filter="all" type="button">All (<span id="cnt-all">0</span>)</button>
-        <button class="fbtn" data-filter="friends" type="button">Friends (<span id="cnt-friends">0</span>)</button>
-        <button class="fbtn" data-filter="requests" type="button">Requests (<span id="cnt-req">0</span>)</button>
-        <button class="fbtn" data-filter="favs" type="button">Favourites (<span id="cnt-favs">0</span>)</button>
-        <button class="fbtn" data-filter="blocked" type="button">Blocked (<span id="cnt-blocked">0</span>)</button>
-      </div>
-    </div>
+    <div id="toast-bar" class="toast hidden"></div>
 
-    <main id="contacts-content" class="content">
-      <div id="feedback-toast" class="toast hidden"></div>
-      <div id="users-list" class="users-list">
-        <div class="skeleton"></div>
-      </div>
-    </main>
+    <!-- Chats List View -->
+    <section id="view-chats" class="view-pane">
+      <header class="app-header">
+        <div>
+          <h1>Chats</h1>
+          <span id="me-header-sub" class="muted-xs">Loading profile...</span>
+        </div>
+        <div class="row">
+          <button id="btn-saved-msgs" type="button" class="btn btn-soft sm">Saved</button>
+          <button id="btn-open-profile-card" type="button" class="icon-btn" title="Profile">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </button>
+          <button id="btn-logout" type="button" class="icon-btn danger" title="Sign Out">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </header>
 
-    <nav class="bottom-nav" aria-label="Primary Navigation">
-      <button class="bnav active" data-nav="chats" type="button">
+      <div class="search-section">
+        <input id="global-search-input" type="text" placeholder="Search chats, @username, ID, or messages..." />
+        <div class="chip-scroll">
+          <button class="fchip active" data-folder="all" type="button">All</button>
+          <button class="fchip" data-folder="unread" type="button">Unread</button>
+          <button class="fchip" data-folder="friends" type="button">Friends</button>
+          <button class="fchip" data-folder="archived" type="button">Archived</button>
+          <button class="fchip" data-folder="hidden" type="button">Hidden</button>
+        </div>
+      </div>
+
+      <div id="chat-list-container" class="scroll-area"></div>
+    </section>
+
+    <!-- Active Chat Room View -->
+    <section id="view-room" class="view-pane hidden">
+      <header class="room-header">
+        <div class="room-h-left">
+          <button id="btn-room-back" type="button" class="icon-btn" title="Back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div id="room-av" class="avatar">C</div>
+          <div class="room-h-meta">
+            <strong id="room-title">Chat</strong>
+            <span id="room-sub" class="muted-xs">Online</span>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btn-inchat-search" type="button" class="icon-btn" title="Search in Chat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button id="btn-room-menu" type="button" class="icon-btn" title="Chat Actions">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="inchat-search-bar" class="inchat-search hidden">
+        <input id="inchat-q" type="text" placeholder="Filter messages..." />
+        <select id="inchat-kind">
+          <option value="all">All</option>
+          <option value="link">Links</option>
+          <option value="poll">Polls</option>
+          <option value="checklist">Checklists</option>
+          <option value="event">Events</option>
+        </select>
+        <input id="inchat-date" type="date" />
+      </div>
+
+      <div id="pinned-banner" class="pinned-banner hidden">
+        <span id="pinned-text"></span>
+      </div>
+
+      <div id="multi-bar" class="multi-bar hidden">
+        <span id="multi-cnt">0 selected</span>
+        <div class="row">
+          <button id="btn-bulk-delete" type="button" class="btn btn-soft sm">Delete</button>
+          <button id="btn-bulk-clear" type="button" class="btn btn-soft sm">Cancel</button>
+        </div>
+      </div>
+
+      <main id="messages-feed" class="messages-feed"></main>
+
+      <div id="composer-context" class="ctx-strip hidden">
+        <span id="ctx-text"></span>
+        <button id="btn-clear-ctx" type="button" class="icon-btn">x</button>
+      </div>
+
+      <div id="extras-drawer" class="extras-drawer hidden">
+        <div class="row">
+          <button id="btn-open-poll" type="button" class="btn btn-soft sm flex-1">Poll / Quiz</button>
+          <button id="btn-open-check" type="button" class="btn btn-soft sm flex-1">Checklist</button>
+          <button id="btn-open-event" type="button" class="btn btn-soft sm flex-1">Event</button>
+        </div>
+        <div class="row">
+          <label class="lbl flex-1">Disappear (sec)
+            <select id="opt-disappear">
+              <option value="0">Off</option>
+              <option value="30">30s</option>
+              <option value="300">5m</option>
+              <option value="3600">1h</option>
+            </select>
+          </label>
+          <label class="lbl flex-1">Schedule (sec)
+            <select id="opt-schedule">
+              <option value="0">Now</option>
+              <option value="10">10s</option>
+              <option value="30">30s</option>
+              <option value="60">60s</option>
+            </select>
+          </label>
+          <button id="btn-opt-silent" type="button" class="btn btn-soft sm">Silent</button>
+        </div>
+      </div>
+
+      <footer class="composer-bar">
+        <button id="btn-toggle-extras" type="button" class="icon-btn" title="More Options">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <input id="msg-input" type="text" placeholder="Write a message..." />
+        <button id="btn-send-msg" type="button" class="btn btn-primary">Send</button>
+      </footer>
+    </section>
+
+    <!-- Bottom Nav -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Main Navigation">
+      <button class="bnav active" data-tab="chats" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Chats</span>
       </button>
-      <button class="bnav" data-nav="status" type="button">
+      <button class="bnav" data-tab="status" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span>Status</span>
       </button>
-      <button class="bnav" data-nav="calls" type="button">
+      <button class="bnav" data-tab="calls" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         <span>Calls</span>
       </button>
-      <button class="bnav" data-nav="settings" type="button">
+      <button class="bnav" data-tab="settings" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Settings</span>
       </button>
     </nav>
   </div>
 
-  <!-- Profile Modal -->
+  <!-- Card-Style Profile Modal (Matches Reference Layout) -->
   <div id="profile-modal" class="modal hidden">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3>Edit Profile</h3>
-        <button id="close-profile-modal" type="button" class="icon-btn">
+    <div class="profile-sheet">
+      <div class="sheet-top">
+        <button id="btn-profile-qr" type="button" class="round-icon" title="Profile QR">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="20" y1="14" x2="20" y2="21"/><line x1="14" y1="20" x2="21" y2="20"/></svg>
+        </button>
+        <button id="close-profile-modal" type="button" class="round-icon" title="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="perm-box">
-        <span class="muted-xs">Permanent Numeric ID (Never changes)</span>
-        <strong id="edit-perm-id">--</strong>
+
+      <div class="hero-center">
+        <div id="sheet-avatar" class="hero-av">U</div>
+        <h2 id="sheet-display-name">Member</h2>
+        <span id="sheet-presence" class="presence-lbl">online</span>
       </div>
-      <label class="lbl">Display Name</label>
-      <input id="edit-name" type="text" placeholder="Your name" />
-      <label class="lbl">Username (@handle)</label>
-      <input id="edit-username" type="text" placeholder="username_123" />
-      <label class="lbl">Bio</label>
-      <input id="edit-bio" type="text" placeholder="Short bio" />
-      <div class="row">
-        <div class="flex-1">
-          <label class="lbl">Birthday</label>
-          <input id="edit-birthday" type="date" />
-        </div>
-        <div class="flex-1">
-          <label class="lbl">Link</label>
-          <input id="edit-website" type="url" placeholder="https://..." />
-        </div>
-      </div>
-      <label class="lbl">Profile Photo + Square Crop</label>
-      <input id="edit-photo-file" type="file" accept="image/*" />
-      <canvas id="crop-canvas" width="240" height="240" class="crop-canvas hidden"></canvas>
-      <div id="crop-controls" class="row hidden">
-        <label class="lbl flex-1">Zoom
-          <input id="crop-zoom" type="range" min="1" max="2.5" step="0.05" value="1" />
+
+      <div class="quick-tiles">
+        <label class="qtile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Set Photo</span>
+          <input id="sheet-photo-input" type="file" accept="image/*" hidden />
         </label>
-        <button id="btn-remove-photo" type="button" class="btn btn-soft sm">Remove Photo</button>
+        <button id="btn-toggle-edit-fields" type="button" class="qtile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>Edit Info</span>
+        </button>
+        <button id="btn-share-my-link" type="button" class="qtile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Share Link</span>
+        </button>
       </div>
-      <div id="old-avatars" class="old-avatars"></div>
-      <p id="edit-status" class="feedback"></p>
-      <button id="btn-save-profile" type="button" class="btn btn-primary full">Save Profile</button>
+
+      <div class="info-card">
+        <div class="info-line">
+          <strong id="info-perm-id" class="selectable">--</strong>
+          <span>Permanent ID</span>
+        </div>
+        <div class="info-line">
+          <strong id="info-bio" class="selectable">-</strong>
+          <span>Bio</span>
+        </div>
+        <div class="info-line">
+          <strong id="info-username" class="selectable">@username</strong>
+          <span>Username</span>
+        </div>
+        <div class="info-line">
+          <strong id="info-birthday" class="selectable">-</strong>
+          <span>Birthday</span>
+        </div>
+        <div class="info-line">
+          <strong id="info-website" class="selectable">-</strong>
+          <span>Link</span>
+        </div>
+      </div>
+
+      <div id="edit-fields-card" class="info-card hidden">
+        <label class="lbl">Display Name</label>
+        <input id="f-name" type="text" />
+        <label class="lbl">Username (@handle)</label>
+        <input id="f-username" type="text" />
+        <label class="lbl">Bio</label>
+        <input id="f-bio" type="text" />
+        <label class="lbl">Birthday</label>
+        <input id="f-birthday" type="date" />
+        <label class="lbl">Website / Link</label>
+        <input id="f-website" type="url" />
+        <canvas id="crop-canvas" width="200" height="200" class="crop-canvas hidden"></canvas>
+        <div id="crop-zoom-wrap" class="hidden">
+          <label class="lbl">Crop Zoom <input id="crop-zoom" type="range" min="1" max="2.5" step="0.05" value="1" /></label>
+        </div>
+        <p id="sheet-feedback" class="feedback"></p>
+        <div class="row">
+          <button id="btn-remove-av" type="button" class="btn btn-soft sm">Remove Photo</button>
+          <button id="btn-save-sheet" type="button" class="btn btn-primary flex-1">Save</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Contact Detail / Report Modal -->
-  <div id="contact-modal" class="modal hidden">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3 id="cm-title">Contact Details</h3>
-        <button id="close-contact-modal" type="button" class="icon-btn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+  <!-- Poll / Checklist / Event Modal -->
+  <div id="builder-modal" class="modal hidden">
+    <div class="profile-sheet">
+      <div class="sheet-top">
+        <strong id="builder-title">Create</strong>
+        <button id="close-builder" type="button" class="round-icon">x</button>
       </div>
-      <div id="cm-body" class="cm-body"></div>
-      <label class="lbl">Report Reason</label>
-      <input id="cm-report-reason" type="text" placeholder="Spam, abuse, or fake account..." />
-      <div class="row">
-        <button id="cm-share-btn" type="button" class="btn btn-soft flex-1">Share Contact</button>
-        <button id="cm-report-btn" type="button" class="btn btn-soft flex-1">Report</button>
+      <div id="builder-body" class="info-card"></div>
+      <button id="builder-submit" type="button" class="btn btn-primary full">Send</button>
+    </div>
+  </div>
+
+  <!-- Chat Actions Modal -->
+  <div id="chat-actions-modal" class="modal hidden">
+    <div class="profile-sheet">
+      <div class="sheet-top">
+        <strong>Chat Options</strong>
+        <button id="close-chat-actions" type="button" class="round-icon">x</button>
       </div>
+      <div id="chat-actions-list" class="info-card"></div>
     </div>
   </div>
 
