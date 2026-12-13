@@ -3,329 +3,460 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>KoraChat</title>
+  <title>VeloChat</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#f4f6f8" />
+  <meta name="theme-color" content="#f2f4f7" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Auth View -->
+  <!-- Auth Screen -->
   <div id="auth-screen" class="auth-wrap">
-    <div class="auth-card">
-      <div class="brand-row">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><circle cx="12" cy="12" r="2.5"/></svg>
+    <div class="auth-card glass">
+      <div class="brand-lockup">
+        <span class="app-emblem" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12L20 4l-4 16-4.5-5.5L4 12z"/><path d="M11.5 14.5L20 4"/></svg>
         </span>
         <div>
-          <h1>KoraChat</h1>
-          <span class="muted-xs">Messaging, Calls, Updates & Contacts</span>
+          <h1>VeloChat</h1>
+          <span class="sub-txt">Fast, clean messaging & calls</span>
         </div>
       </div>
 
       <button id="btn-google" type="button" class="btn btn-outline full">Continue with Google</button>
       <button id="btn-guest" type="button" class="btn btn-soft full">Continue as Guest</button>
 
-      <div class="or-line"><span>or email</span></div>
+      <div class="divider"><span>or</span></div>
 
-      <input id="auth-email" type="email" autocomplete="email" placeholder="Email address" />
-      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password (min 6 characters)" />
+      <input id="auth-email" type="email" autocomplete="email" placeholder="Email" />
+      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password" />
       <div class="row">
         <button id="btn-login" type="button" class="btn btn-primary flex-1">Sign In</button>
-        <button id="btn-signup" type="button" class="btn btn-soft flex-1">Create Account</button>
+        <button id="btn-signup" type="button" class="btn btn-soft flex-1">Register</button>
       </div>
-      <div class="row">
-        <button id="btn-reset-pass" type="button" class="link-btn">Reset Password</button>
-      </div>
+      <button id="btn-reset-pass" type="button" class="link-btn">Forgot password?</button>
       <p id="auth-msg" class="feedback"></p>
     </div>
   </div>
 
-  <!-- Main Workspace -->
+  <!-- Main Shell -->
   <div id="app-screen" class="shell hidden">
-    <div id="conn-banner" class="conn-banner hidden">
+    <div id="conn-banner" class="banner warn hidden">
       <span id="conn-text">Connecting...</span>
-      <button id="btn-retry-conn" type="button" class="btn btn-soft sm">Retry</button>
+      <button id="btn-retry-conn" type="button" class="btn btn-soft xs">Retry</button>
     </div>
-    <div id="guest-banner" class="guest-banner hidden">
-      <span>Guest account active. Link Google to keep data permanently.</span>
-      <button id="btn-upgrade-google" type="button" class="btn btn-primary sm">Link Google</button>
+
+    <div id="guest-banner" class="banner info hidden">
+      <span>Guest mode</span>
+      <div class="row">
+        <button id="btn-upgrade-google" type="button" class="btn btn-primary xs">Link Google</button>
+        <button id="btn-close-guest-banner" type="button" class="icon-xs" aria-label="Dismiss">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
     </div>
-    <div id="toast-bar" class="toast hidden"></div>
+
+    <div id="toast-pill" class="toast-pill hidden"></div>
 
     <!-- 1. CHATS TAB -->
-    <section id="tab-chats" class="tab-pane">
-      <header class="top-bar">
+    <section id="view-chats" class="screen-view">
+      <header class="glass-header">
         <div class="row">
-          <span class="brand-mark sm" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><circle cx="12" cy="12" r="2.5"/></svg>
+          <span class="app-emblem sm" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12L20 4l-4 16-4.5-5.5L4 12z"/></svg>
           </span>
-          <div>
-            <strong>KoraChat</strong>
-            <span id="me-mini-sub" class="muted-xs">Loading...</span>
-          </div>
+          <strong>VeloChat</strong>
         </div>
         <div class="row">
-          <button id="btn-new-group-modal" type="button" class="icon-btn" title="Create Group or Channel">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          </button>
-          <button id="btn-saved-quick" type="button" class="icon-btn" title="Saved Messages">
+          <button id="btn-open-saved" type="button" class="icon-btn" title="Saved Messages">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button id="btn-open-creator" type="button" class="icon-btn" title="New Group or Channel">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
       </header>
 
-      <div class="search-block">
-        <input id="chat-search-input" type="text" placeholder="Search chats or messages..." />
-        <div id="folder-chips" class="folder-chips"></div>
-        <button id="btn-archived-row" type="button" class="archive-row">
-          <span>Archived Chats</span>
-          <span id="archived-cnt" class="badge-num">0</span>
+      <div class="search-strip">
+        <input id="chat-search" type="text" placeholder="Search" />
+        <div id="folder-bar" class="folder-bar"></div>
+        <button id="btn-archived-toggle" type="button" class="archive-pill">
+          <span class="row">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+            <span>Archived Chats</span>
+          </span>
+          <span id="archive-count" class="count-chip">0</span>
         </button>
       </div>
 
-      <div id="chats-list" class="scroll-list"></div>
+      <div id="chat-list" class="scroll-body"></div>
 
-      <div class="fab-stack">
-        <button id="fab-camera" type="button" class="fab-btn secondary" title="Camera">
+      <div class="fab-group">
+        <button id="btn-fab-cam" type="button" class="fab secondary" title="Camera">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
-        <button id="fab-new-chat" type="button" class="fab-btn primary" title="New Chat">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <button id="btn-fab-new" type="button" class="fab primary" title="New Chat">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
       </div>
     </section>
 
     <!-- 2. CALLS TAB -->
-    <section id="tab-calls" class="tab-pane hidden">
-      <header class="top-bar"><strong>Calls</strong></header>
-      <div class="call-top-actions">
-        <button id="btn-start-call-modal" type="button" class="qcard">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+    <section id="view-calls" class="screen-view hidden">
+      <header class="glass-header">
+        <strong>Calls</strong>
+        <button id="btn-new-call-screen" type="button" class="icon-btn" title="New Call">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </header>
+      <div class="call-quick-row">
+        <button id="btn-call-quick-start" type="button" class="tile-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           <span>Call</span>
         </button>
-        <button id="btn-schedule-call" type="button" class="qcard">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <button id="btn-call-quick-sched" type="button" class="tile-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <span>Schedule</span>
         </button>
-        <button id="btn-call-link" type="button" class="qcard">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-          <span>Call Link</span>
+        <button id="btn-call-quick-link" type="button" class="tile-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Link</span>
         </button>
-        <button id="btn-call-favs" type="button" class="qcard">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        <button id="btn-call-quick-fav" type="button" class="tile-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           <span>Favourites</span>
         </button>
       </div>
-      <div id="calls-list" class="scroll-list"></div>
+      <div id="calls-list" class="scroll-body"></div>
     </section>
 
-    <!-- 3. UPDATES TAB (Status + Channels) -->
-    <section id="tab-updates" class="tab-pane hidden">
-      <header class="top-bar">
+    <!-- 3. UPDATES TAB -->
+    <section id="view-updates" class="screen-view hidden">
+      <header class="glass-header">
         <strong>Updates</strong>
-        <button id="btn-post-status" type="button" class="btn btn-primary sm">Add Status</button>
+        <button id="btn-add-status" type="button" class="btn btn-primary xs">Add Status</button>
       </header>
-      <div id="updates-list" class="scroll-list"></div>
+      <div id="updates-list" class="scroll-body"></div>
     </section>
 
     <!-- 4. CONTACTS TAB -->
-    <section id="tab-contacts" class="tab-pane hidden">
-      <header class="top-bar">
+    <section id="view-contacts" class="screen-view hidden">
+      <header class="glass-header">
         <strong>Contacts</strong>
-        <button id="btn-invite-friend" type="button" class="btn btn-soft sm">Invite Friends</button>
-      </header>
-      <div class="search-block">
-        <input id="contacts-search-input" type="text" placeholder="Search name, @username, or ID..." />
-      </div>
-      <div id="contacts-list" class="scroll-list"></div>
-    </section>
-
-    <!-- 5. SETTINGS & PROFILE TAB -->
-    <section id="tab-settings" class="tab-pane hidden">
-      <header class="top-bar">
-        <strong>Settings</strong>
-        <button id="btn-open-qr-modal" type="button" class="icon-btn" title="My QR">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/></svg>
+        <button id="btn-invite-share" type="button" class="icon-btn" title="Invite Friends">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
         </button>
       </header>
-      <div id="settings-list" class="scroll-list"></div>
+      <div class="search-strip">
+        <input id="contact-search" type="text" placeholder="Search" />
+      </div>
+      <div id="contacts-list" class="scroll-body"></div>
+    </section>
+
+    <!-- 5. PROFILE & SETTINGS TAB (View-Only Telegram Layout) -->
+    <section id="view-profile" class="screen-view hidden">
+      <header class="glass-header">
+        <button id="btn-my-qr" type="button" class="icon-btn" title="QR Code">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="20" y1="14" x2="20" y2="21"/><line x1="14" y1="20" x2="21" y2="20"/></svg>
+        </button>
+        <strong id="prof-top-title">Profile</strong>
+        <button id="btn-open-settings" type="button" class="icon-btn" title="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </header>
+      <div id="profile-view-body" class="scroll-body"></div>
+    </section>
+
+    <!-- SEPARATE EDIT PROFILE SCREEN (Top Tick Save, Photo Tap -> Crop) -->
+    <section id="view-edit-profile" class="screen-view hidden">
+      <header class="glass-header">
+        <button id="btn-edit-back" type="button" class="icon-btn" title="Back">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <strong>Edit Info</strong>
+        <button id="btn-edit-save-tick" type="button" class="icon-btn accent-txt" title="Save">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+      </header>
+      <div class="scroll-body">
+        <div class="edit-photo-center">
+          <div id="edit-avatar-tap" class="hero-av clickable" title="Change Photo">
+            <span id="edit-av-content">U</span>
+            <span class="cam-badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </span>
+          </div>
+          <input id="hidden-photo-picker" type="file" accept="image/*" hidden />
+          <div id="crop-box" class="crop-panel hidden">
+            <canvas id="edit-crop-canvas" width="200" height="200" class="crop-circle"></canvas>
+            <input id="edit-crop-zoom" type="range" min="1" max="2.5" step="0.05" value="1" />
+          </div>
+          <button id="btn-clear-avatar" type="button" class="link-btn">Remove Photo</button>
+        </div>
+
+        <div class="group-card">
+          <input id="inp-name" type="text" placeholder="Name" />
+          <div class="sep-line"></div>
+          <input id="inp-bio" type="text" placeholder="Bio" />
+        </div>
+
+        <div class="group-card">
+          <div class="field-row">
+            <span class="row-ico c-amber">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>
+            </span>
+            <input id="inp-username" type="text" placeholder="Username" />
+          </div>
+          <div class="sep-line"></div>
+          <div class="field-row">
+            <span class="row-ico c-blue">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <input id="inp-birthday" type="date" />
+          </div>
+          <div class="sep-line"></div>
+          <div class="field-row">
+            <span class="row-ico c-teal">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </span>
+            <input id="inp-website" type="url" placeholder="Link" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS SCREEN (Colored Square Icons per Row) -->
+    <section id="view-settings" class="screen-view hidden">
+      <header class="glass-header">
+        <button id="btn-settings-back" type="button" class="icon-btn" title="Back">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <strong>Settings</strong>
+        <span style="width:34px"></span>
+      </header>
+      <div id="settings-body" class="scroll-body"></div>
+    </section>
+
+    <!-- FULL-SCREEN NEW GROUP / CHANNEL / CALL CREATOR -->
+    <section id="view-creator" class="screen-view hidden">
+      <header class="glass-header">
+        <button id="btn-creator-back" type="button" class="icon-btn" title="Back">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <strong id="creator-title">New Group</strong>
+        <span style="width:34px"></span>
+      </header>
+      <div class="scroll-body">
+        <div class="edit-photo-center">
+          <div id="creator-photo-circle" class="hero-av clickable">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </div>
+          <input id="creator-file" type="file" accept="image/*" hidden />
+        </div>
+
+        <div class="group-card">
+          <input id="creator-name" type="text" placeholder="Name" />
+          <div class="sep-line"></div>
+          <div class="seg-control" id="creator-type-seg">
+            <button type="button" class="seg-btn active" data-val="group">Group</button>
+            <button type="button" class="seg-btn" data-val="channel">Channel</button>
+            <button type="button" class="seg-btn" data-val="call">Call Room</button>
+          </div>
+          <div class="sep-line"></div>
+          <div class="switch-row">
+            <span>Public Access</span>
+            <label class="switch">
+              <input id="creator-public-switch" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div id="creator-members-box" class="group-card"></div>
+      </div>
+
+      <button id="btn-creator-next" type="button" class="fab primary round-next" title="Create">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
     </section>
 
     <!-- ACTIVE CHAT ROOM -->
-    <section id="chat-room" class="tab-pane hidden">
-      <header class="room-bar">
-        <div class="room-left">
-          <button id="btn-back-chats" type="button" class="icon-btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    <section id="view-chat-room" class="screen-view hidden">
+      <header class="glass-header">
+        <div class="row min-w-0">
+          <button id="btn-chat-back" type="button" class="icon-btn" title="Back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
           <div id="room-av" class="avatar">U</div>
-          <div id="room-identity" class="room-id-click">
-            <strong id="room-name">Name</strong>
-            <span id="room-status" class="muted-xs">online</span>
+          <div id="room-head-info" class="min-w-0 clickable">
+            <strong id="room-title" class="ellipsis">Name</strong>
+            <span id="room-sub" class="sub-txt ellipsis">online</span>
           </div>
         </div>
         <div class="row">
-          <button id="btn-room-voice" type="button" class="icon-btn" title="Voice Call">
+          <button id="btn-room-call" type="button" class="icon-btn" title="Call">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           </button>
-          <button id="btn-room-video" type="button" class="icon-btn" title="Video Call">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-          </button>
-          <button id="btn-room-search" type="button" class="icon-btn" title="Search">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </button>
-          <button id="btn-room-more" type="button" class="icon-btn" title="Options">
+          <button id="btn-room-menu" type="button" class="icon-btn" title="Menu">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
           </button>
         </div>
       </header>
 
-      <div id="room-search-bar" class="in-search hidden">
-        <input id="in-search-q" type="text" placeholder="Search in chat..." />
-        <button id="btn-find-prev" type="button" class="icon-btn" title="Previous">
+      <div id="room-search-strip" class="in-search hidden">
+        <input id="room-search-inp" type="text" placeholder="Search" />
+        <button id="btn-find-up" type="button" class="icon-btn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
         </button>
-        <button id="btn-find-next" type="button" class="icon-btn" title="Next">
+        <button id="btn-find-dn" type="button" class="icon-btn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
       </div>
 
-      <div id="room-dropdown" class="dropdown-card hidden"></div>
-      <div id="room-pin-strip" class="pin-strip hidden"></div>
-      <div id="room-map-wrap" class="map-wrap hidden">
-        <div id="room-map" class="map-canvas"></div>
+      <div id="room-menu-pop" class="glass-menu hidden"></div>
+      <div id="room-pin-bar" class="pin-bar hidden"></div>
+      <div id="room-map-box" class="map-box hidden"><div id="room-leaflet" class="leaflet-el"></div></div>
+
+      <main id="room-feed" class="feed-body"></main>
+
+      <div id="room-reply-bar" class="ctx-strip hidden">
+        <span id="room-reply-txt" class="ellipsis flex-1"></span>
+        <button id="btn-reply-cancel" type="button" class="icon-xs">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
-      <main id="room-msgs" class="msgs-area"></main>
-
-      <div id="room-ctx" class="ctx-bar hidden">
-        <span id="room-ctx-lbl"></span>
-        <button id="btn-room-ctx-x" type="button" class="icon-btn">x</button>
-      </div>
-
-      <footer class="room-composer">
+      <footer class="composer glass-bar">
         <label class="icon-btn" title="Attach">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          <input id="room-file-input" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple hidden />
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          <input id="chat-attach-input" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple hidden />
         </label>
-        <button id="btn-room-plus" type="button" class="icon-btn" title="Polls, Checklists, Events, Map">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <input id="chat-text-input" type="text" placeholder="Message" />
+        <button id="btn-smart-action" type="button" class="circle-send" title="Voice / Send">
+          <svg id="ico-mic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+          <svg id="ico-send" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
         </button>
-        <input id="room-msg-input" type="text" placeholder="Message..." />
-        <button id="btn-room-mic" type="button" class="icon-btn" title="Voice Note">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-        </button>
-        <button id="btn-room-send" type="button" class="btn btn-primary sm">Send</button>
       </footer>
     </section>
 
-    <!-- Bottom Floating Nav -->
-    <nav id="main-bottom-nav" class="bottom-nav">
-      <button class="bnav active" data-tab="chats" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <!-- Floating Glass Bottom Nav -->
+    <nav id="bottom-nav" class="glass-nav">
+      <button class="bnav active" data-view="chats" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Chats</span>
-        <span id="badge-chats" class="nav-badge hidden">0</span>
+        <span id="nav-unread-badge" class="nav-pill hidden">0</span>
       </button>
-      <button class="bnav" data-tab="calls" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      <button class="bnav" data-view="calls" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         <span>Calls</span>
       </button>
-      <button class="bnav" data-tab="updates" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <button class="bnav" data-view="updates" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span>Updates</span>
       </button>
-      <button class="bnav" data-tab="contacts" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <button class="bnav" data-view="contacts" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>Contacts</span>
       </button>
-      <button class="bnav" data-tab="settings" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button class="bnav" data-view="profile" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span>Profile</span>
       </button>
     </nav>
   </div>
 
-  <!-- Long-Press Message Action Sheet -->
-  <div id="msg-menu-modal" class="modal hidden">
-    <div class="sheet-card">
-      <div class="sheet-hd"><strong id="mm-title">Message Actions</strong><button id="x-mm" type="button" class="round-btn">x</button></div>
-      <div class="rx-strip" id="mm-rx-strip"></div>
-      <div id="mm-actions" class="stack-gap"></div>
-    </div>
-  </div>
-
-  <!-- Profile / User Profile Card Modal -->
-  <div id="profile-sheet-modal" class="modal hidden">
-    <div class="sheet-card wide">
-      <div class="sheet-hd">
-        <button id="btn-ps-qr" type="button" class="round-btn" title="QR">QR</button>
-        <strong id="ps-heading">Profile</strong>
-        <button id="x-ps" type="button" class="round-btn">x</button>
+  <!-- Glass Bottom Sheet (Replaces all prompt/alert/confirm) -->
+  <div id="bottom-sheet" class="sheet-backdrop hidden">
+    <div class="glass-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <strong id="sheet-title">Options</strong>
+        <button id="btn-sheet-close" type="button" class="icon-xs" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div id="ps-body"></div>
+      <div id="sheet-content" class="stack"></div>
     </div>
   </div>
 
-  <!-- QR Modal (Dark bg, white card, center mark, @username, share, download, scan) -->
-  <div id="qr-modal" class="modal hidden">
-    <div class="qr-dark-card">
-      <div class="sheet-hd white-txt"><strong>QR Code</strong><button id="x-qr" type="button" class="round-btn">x</button></div>
-      <div class="qr-white-box">
-        <canvas id="qr-canvas" width="220" height="220"></canvas>
-        <div class="qr-center-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg>
+  <!-- Real QR Sheet (Light Themed Card + qrcode library + Camera Scan) -->
+  <div id="qr-sheet" class="sheet-backdrop hidden">
+    <div class="glass-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <strong>QR Code</strong>
+        <button id="btn-qr-close" type="button" class="icon-xs" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="qr-light-card">
+        <div class="qr-box-wrap">
+          <canvas id="real-qr-canvas" width="220" height="220"></canvas>
+          <span class="qr-logo-badge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12L20 4l-4 16-4.5-5.5L4 12z"/></svg>
+          </span>
         </div>
-        <strong id="qr-handle-label">@username</strong>
+        <strong id="qr-user-tag">@username</strong>
       </div>
       <div class="row">
         <button id="btn-qr-share" type="button" class="btn btn-soft flex-1">Share</button>
-        <button id="btn-qr-save" type="button" class="btn btn-primary flex-1">Download</button>
+        <button id="btn-qr-download" type="button" class="btn btn-primary flex-1">Save</button>
+        <button id="btn-qr-cam-toggle" type="button" class="btn btn-soft flex-1">Scan</button>
       </div>
-      <label class="btn btn-soft full">
-        <span>Scan QR Image</span>
-        <input id="qr-scan-input" type="file" accept="image/*" hidden />
-      </label>
-      <p id="qr-scan-result" class="feedback"></p>
+      <div id="qr-scanner-wrap" class="qr-scan-box hidden">
+        <video id="qr-cam-video" autoplay playsinline muted></video>
+        <span id="qr-scan-status" class="sub-txt">Point camera at a QR code</span>
+      </div>
     </div>
   </div>
 
-  <!-- Generic Form / Dialog Modal -->
-  <div id="dialog-modal" class="modal hidden">
-    <div class="sheet-card">
-      <div class="sheet-hd"><strong id="dlg-title">Dialog</strong><button id="x-dlg" type="button" class="round-btn">x</button></div>
-      <div id="dlg-body" class="stack-gap"></div>
-      <button id="dlg-ok" type="button" class="btn btn-primary full">Confirm</button>
+  <!-- Light Theme Call Screen (Blurred Avatar Background + Circular Controls + In-Call Sheet) -->
+  <div id="call-screen" class="light-call hidden">
+    <div id="call-blur-bg" class="call-blur-bg"></div>
+    <div class="call-top-glass">
+      <div>
+        <strong id="call-peer-name">Call</strong>
+        <span id="call-state-txt" class="sub-txt">Connecting...</span>
+      </div>
+      <button id="btn-start-audio-unlock" type="button" class="btn btn-primary xs hidden">Start audio</button>
+    </div>
+
+    <div id="call-grid" class="call-stage-grid">
+      <div class="call-card-tile">
+        <video id="call-local-vid" autoplay muted playsinline></video>
+        <span class="tile-chip">You</span>
+      </div>
+    </div>
+
+    <div class="call-dock glass-dock">
+      <button id="btn-c-mute" type="button" class="round-ctrl" title="Mute">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+      </button>
+      <button id="btn-c-cam" type="button" class="round-ctrl" title="Camera">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      </button>
+      <button id="btn-c-switch" type="button" class="round-ctrl" title="Switch Camera">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+      <button id="btn-c-speaker" type="button" class="round-ctrl" title="Speaker">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <button id="btn-c-share" type="button" class="round-ctrl" title="Share Screen">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </button>
+      <button id="btn-c-hand" type="button" class="round-ctrl" title="Raise Hand">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M6 14a6 6 0 0 0 12 0v-3"/></svg>
+      </button>
+      <button id="btn-c-chat-sheet" type="button" class="round-ctrl" title="In-Call Chat">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </button>
+      <button id="btn-c-end" type="button" class="round-ctrl end-red" title="End Call">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91"/></svg>
+      </button>
     </div>
   </div>
 
-  <!-- LiveKit / Call Stage -->
-  <div id="call-modal" class="call-dark hidden">
-    <div class="call-hd">
-      <div><strong id="call-title">Call</strong><span id="call-sub" class="muted-xs">Connecting...</span></div>
-      <button id="btn-call-hangup" type="button" class="btn btn-danger sm">End</button>
-    </div>
-    <div id="call-audio-prompt" class="audio-unlock hidden">
-      <span>Audio playback blocked by browser.</span>
-      <button id="btn-start-audio" type="button" class="btn btn-primary sm">Start audio</button>
-    </div>
-    <div id="call-tiles" class="call-tiles">
-      <div class="ctile"><video id="call-self-vid" autoplay muted playsinline></video><span class="ctag">You</span></div>
-    </div>
-    <div id="call-chat-box" class="call-chat-box"></div>
-    <div class="row">
-      <input id="call-chat-in" type="text" placeholder="In-call message..." />
-      <button id="btn-call-chat-send" type="button" class="btn btn-soft sm">Send</button>
-    </div>
-    <div class="call-ft">
-      <button id="btn-c-mic" type="button" class="btn btn-soft sm">Mute</button>
-      <button id="btn-c-cam" type="button" class="btn btn-soft sm">Cam</button>
-      <button id="btn-c-flip" type="button" class="btn btn-soft sm">Switch Cam</button>
-      <button id="btn-c-share" type="button" class="btn btn-soft sm">Share Screen</button>
-      <button id="btn-c-hand" type="button" class="btn btn-soft sm">Raise Hand</button>
-    </div>
-  </div>
-
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
