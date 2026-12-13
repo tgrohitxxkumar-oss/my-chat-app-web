@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Auth Screen -->
   <div id="auth-screen" class="auth-wrap">
     <div class="auth-card glass">
       <div class="brand-lockup">
@@ -39,7 +38,6 @@
     </div>
   </div>
 
-  <!-- Main Shell -->
   <div id="app-screen" class="shell hidden">
     <div id="conn-banner" class="banner warn hidden">
       <span id="conn-text">Connecting...</span>
@@ -71,7 +69,7 @@
           <button id="btn-open-saved" type="button" class="icon-btn" title="Saved Messages">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           </button>
-          <button id="btn-open-creator" type="button" class="icon-btn" title="New Group or Channel">
+          <button id="btn-open-creator" type="button" class="icon-btn" title="New">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
@@ -143,7 +141,7 @@
     <section id="view-contacts" class="screen-view hidden">
       <header class="glass-header">
         <strong>Contacts</strong>
-        <button id="btn-invite-share" type="button" class="icon-btn" title="Invite Friends">
+        <button id="btn-invite-share" type="button" class="icon-btn" title="Invite">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
         </button>
       </header>
@@ -153,10 +151,10 @@
       <div id="contacts-list" class="scroll-body"></div>
     </section>
 
-    <!-- 5. PROFILE TAB (View-Only Layout, Only Non-Empty Fields) -->
+    <!-- 5. PROFILE TAB -->
     <section id="view-profile" class="screen-view hidden">
       <header class="glass-header">
-        <button id="btn-open-qr" type="button" class="icon-btn" title="QR Code">
+        <button id="btn-open-qr" type="button" class="icon-btn" title="QR">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="20" y1="14" x2="20" y2="21"/><line x1="14" y1="20" x2="21" y2="20"/></svg>
         </button>
         <strong>Profile</strong>
@@ -178,7 +176,6 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
         </button>
       </header>
-
       <div class="scroll-body">
         <div class="edit-photo-center">
           <div id="edit-av-tap" class="hero-av clickable">
@@ -198,7 +195,7 @@
         <div class="group-card">
           <input id="inp-display-name" type="text" placeholder="Name" />
           <div class="sep-line"></div>
-          <input id="inp-bio" type="text" placeholder="Bio" />
+          <input id="inp-bio" type="text" placeholder="Name" />
         </div>
 
         <div class="group-card">
@@ -206,7 +203,7 @@
             <span class="row-ico c-amber">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>
             </span>
-            <input id="inp-username" type="text" placeholder="Username" />
+            <input id="inp-username" type="text" placeholder="Name" />
           </div>
           <div class="sep-line"></div>
           <div class="field-row">
@@ -220,7 +217,7 @@
             <span class="row-ico c-blue">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </span>
-            <input id="inp-website" type="url" placeholder="Link" />
+            <input id="inp-website" type="url" placeholder="Name" />
           </div>
         </div>
       </div>
@@ -238,7 +235,7 @@
       <div id="settings-body" class="scroll-body"></div>
     </section>
 
-    <!-- FULL-SCREEN CREATOR (Group / Channel / Call Room) -->
+    <!-- FULL-SCREEN CREATOR -->
     <section id="view-creator" class="screen-view hidden">
       <header class="glass-header">
         <button id="btn-creator-back" type="button" class="icon-btn" title="Back">
@@ -276,7 +273,7 @@
         <div id="creator-members-box" class="group-card"></div>
       </div>
 
-      <button id="btn-creator-next" type="button" class="fab primary round-next" title="Create">
+      <button id="btn-creator-next" type="button" class="fab primary round-next" title="Next">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
     </section>

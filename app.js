@@ -54,16 +54,13 @@ let searchCursor = -1;
 let replyCtx = null;
 let editCtx = null;
 
-// Profile edit state
 let croppedAvatar = "";
 let removePhotoFlag = false;
 let rawPhotoImg = null;
 
-// Creator state
 let creatorKind = "group";
 const creatorPickedUids = new Set();
 
-// Call, QR, Voice, Map state
 let lkRoom = null;
 let activeCallId = null;
 let callStream = null;
@@ -102,7 +99,6 @@ function toast(msg) {
   toast._t = setTimeout(() => b.classList.add("hidden"), 2300);
 }
 
-// Custom SVG Reaction Icons (zero UI emojis)
 const RX_SET = [
   { key: "thumb", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>` },
   { key: "heart", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>` },
@@ -112,7 +108,6 @@ const RX_SET = [
 ];
 function rxSvg(k) { return RX_SET.find((x) => x.key === k)?.svg || RX_SET[0].svg; }
 
-// Glass Bottom Sheet (No prompt/alert/confirm)
 function openSheet(title, buildFn) {
   document.getElementById("sheet-title").textContent = title;
   const body = document.getElementById("sheet-body");
@@ -124,7 +119,6 @@ function closeSheet() { document.getElementById("sheet-backdrop").classList.add(
 document.getElementById("btn-sheet-close").onclick = closeSheet;
 document.getElementById("sheet-backdrop").onclick = (e) => { if (e.target.id === "sheet-backdrop") closeSheet(); };
 
-// Screen Switcher
 const SCREENS = ["view-chats", "view-calls", "view-updates", "view-contacts", "view-profile", "view-edit", "view-settings", "view-creator", "view-chat-room"];
 function openScreen(id, showNav = true) {
   SCREENS.forEach((s) => document.getElementById(s).classList.toggle("hidden", s !== id));
@@ -140,7 +134,6 @@ document.querySelectorAll(".bnav").forEach((b) => {
   };
 });
 
-// Auth Actions
 document.getElementById("btn-google").onclick = async () => { try { await signInWithPopup(auth, googleProvider); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
 document.getElementById("btn-guest").onclick = async () => { try { await signInAnonymously(auth); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
 document.getElementById("btn-login").onclick = async () => { try { await signInWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
@@ -203,7 +196,7 @@ socket.on("profile_ready", (p) => {
   if (!p) return;
   me = p;
   rememberAccount(p);
-  if (currentView === "profile") renderProfile();
+  if (currentTab === "profile") renderProfile();
 });
 
 socket.on("app_state", (next) => {
@@ -213,8 +206,8 @@ socket.on("app_state", (next) => {
   renderCalls();
   renderUpdates();
   renderContacts();
-  if (currentView === "profile") renderProfile();
-  if (currentView === "settings") renderSettings();
+  if (currentTab === "profile") renderProfile();
+  if (currentTab === "settings") renderSettings();
   if (currentPeer) {
     const fresh = state.users.find((u) => u.uid === currentPeer.uid);
     if (fresh) { currentPeer = fresh; document.getElementById("room-sub").textContent = fresh.is_online ? "online" : fmtLastSeen(fresh.last_seen); }
@@ -224,7 +217,6 @@ socket.on("app_state", (next) => {
 function pairKey(a, b) { return [String(a), String(b)].sort().join("__"); }
 function getMeta(cid) { return state.chatMeta.find((m) => m.owner_uid === fbUser?.uid && m.chat_id === cid) || {}; }
 
-// 1. CHATS
 function renderFolders() {
   const bar = document.getElementById("folder-bar");
   bar.innerHTML = "";
@@ -353,7 +345,6 @@ document.getElementById("room-head-info").onclick = () => {
   else { currentTab = "profile"; document.querySelectorAll(".bnav").forEach((x) => x.classList.toggle("active", x.dataset.tab === "profile")); renderProfile(); openScreen("view-profile", true); }
 };
 
-// Smart Single Mic / Send Button
 const chatTextInp = document.getElementById("chat-text-input");
 function syncMicSend() {
   const has = chatTextInp.value.trim().length > 0;
@@ -513,7 +504,6 @@ function openMsgActions(m) {
 
 document.getElementById("btn-reply-cancel").onclick = () => { replyCtx = null; document.getElementById("room-reply-bar").classList.add("hidden"); };
 
-// Chat Menu (Search, Video Call, Poll/Checklist/Event, Live Map, Pin/Mute/Archive/Clear)
 document.getElementById("btn-room-menu").onclick = () => {
   const pop = document.getElementById("room-menu-pop");
   pop.innerHTML = "";
@@ -583,7 +573,6 @@ document.getElementById("chat-attach-input").onchange = async (e) => {
   e.target.value = "";
 };
 
-// 5. PROFILE VIEW (Only Non-Empty Rows, Separate Edit Screen)
 function renderProfile() {
   if (!me) return;
   const wrap = document.getElementById("profile-body");
@@ -691,7 +680,6 @@ socket.on("profile_result", (res) => {
   else toast(res?.error || "Error");
 });
 
-// Settings Screen (Colored Square Icons + Account Switcher)
 function renderSettings() {
   const wrap = document.getElementById("settings-body");
   const known = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]");
@@ -718,7 +706,6 @@ function renderSettings() {
 document.getElementById("btn-open-settings").onclick = () => { renderSettings(); openScreen("view-settings", false); };
 document.getElementById("btn-settings-back").onclick = () => openScreen("view-profile", true);
 
-// Full-Screen Creator
 document.getElementById("btn-open-creator").onclick = () => {
   creatorKind = "group"; creatorPickedUids.clear();
   document.getElementById("creator-name").value = "";
@@ -753,7 +740,6 @@ document.getElementById("btn-creator-next").onclick = async () => {
   openScreen("view-chats", true);
 };
 
-// Real QR Screen (qrcode library + Live Camera Scan)
 function openQrSheet() {
   if (!me) return;
   const payload = `${location.origin}${location.pathname}?u=${encodeURIComponent(me.username)}&id=${me.perm_id}`;
@@ -788,7 +774,6 @@ document.getElementById("btn-qr-scan").onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 
-// Contacts, Updates, Calls & Light Call Screen
 function renderContacts() {
   const q = document.getElementById("contact-search").value.trim().toLowerCase();
   const wrap = document.getElementById("contacts-list"); wrap.innerHTML = "";
