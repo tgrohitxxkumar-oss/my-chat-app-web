@@ -6,6 +6,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInAnonymously,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
 
@@ -21,718 +22,636 @@ const firebaseConfig = {
 const RENDER_SERVER_URL = "https://my-chat-server-4fmw.onrender.com";
 const CLOUDINARY_CLOUD_NAME = "i8sioqvt";
 const CLOUDINARY_UPLOAD_PRESET = "chat_upload";
-
-const ICE_CONFIG = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" }
-  ]
-};
+const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const provider = new GoogleAuthProvider();
+const gProv = new GoogleAuthProvider();
 const socket = io(RENDER_SERVER_URL, { transports: ["websocket", "polling"] });
 
-// State
-let currentUser = null;
-let selfProfile = null;
-let allUsers = [];
-let activeChatId = "global";
+let authUser = null;
+let me = null;
+let users = [];
+let groups = [];
+let friendships = [];
+let blocks = [];
+let statuses = [];
+
+let activeChat = "global";
 let activePeer = null;
-let replyContext = null;
-let viewOnceEnabled = false;
-let typingTimeout = null;
+let activeGroup = null;
+let replyCtx = null;
+let viewOnce = false;
+let typingTimer = null;
 
-// WebRTC State
+let rec = null;
+let chunks = [];
+let recording = false;
+
 let localStream = null;
-let activeCallRoomId = null;
-const peerConnections = new Map(); // socketId -> RTCPeerConnection
-let pendingIncomingCall = null;
+let activeCall = null;
+const pcs = new Map();
+let incCall = null;
 
-// Elements
-const authScreen = document.getElementById("auth-screen");
-const appShell = document.getElementById("app-shell");
-const authStatus = document.getElementById("auth-status");
-const usersListEl = document.getElementById("users-list");
-const publicRoomsListEl = document.getElementById("public-rooms-list");
-const messagesEl = document.getElementById("messages");
-const msgInput = document.getElementById("msg-input");
+const authView = document.getElementById("auth-view");
+const appView = document.getElementById("app-view");
+const authMsg = document.getElementById("auth-msg");
+const msgsEl = document.getElementById("msgs");
+const msgBox = document.getElementById("msg-box");
 
-// Auth Handlers
-document.getElementById("google-login-btn").onclick = async () => {
-  try {
-    authStatus.textContent = "Connecting to Google...";
-    await signInWithPopup(auth, provider);
-  } catch (e) {
-    authStatus.textContent = e.message;
-  }
+document.getElementById("btn-google").onclick = async () => {
+  try { authMsg.textContent = "Signing in..."; await signInWithPopup(auth, gProv); }
+  catch (e) { authMsg.textContent = e.message; }
 };
-
-document.getElementById("login-btn").onclick = async () => {
-  const email = document.getElementById("email-input").value.trim();
-  const pass = document.getElementById("password-input").value;
-  try {
-    authStatus.textContent = "Signing in...";
-    await signInWithEmailAndPassword(auth, email, pass);
-  } catch (e) {
-    authStatus.textContent = e.message;
-  }
+document.getElementById("btn-guest").onclick = async () => {
+  try { authMsg.textContent = "Guest login..."; await signInAnonymously(auth); }
+  catch (e) { authMsg.textContent = e.message; }
 };
-
-document.getElementById("signup-btn").onclick = async () => {
-  const email = document.getElementById("email-input").value.trim();
-  const pass = document.getElementById("password-input").value;
-  try {
-    authStatus.textContent = "Creating account...";
-    await createUserWithEmailAndPassword(auth, email, pass);
-  } catch (e) {
-    authStatus.textContent = e.message;
-  }
+document.getElementById("btn-login").onclick = async () => {
+  try { authMsg.textContent = "Signing in..."; await signInWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value); }
+  catch (e) { authMsg.textContent = e.message; }
 };
+document.getElementById("btn-signup").onclick = async () => {
+  try { authMsg.textContent = "Creating..."; await createUserWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value); }
+  catch (e) { authMsg.textContent = e.message; }
+};
+document.getElementById("btn-logout").onclick = () => signOut(auth);
 
-document.getElementById("logout-btn").onclick = () => signOut(auth);
-
-onAuthStateChanged(auth, (user) => {
-  currentUser = user;
-  if (user) {
-    authScreen.classList.add("hidden");
-    appShell.classList.remove("hidden");
-    socket.emit("register_user", {
-      uid: user.uid,
-      email: user.email,
-      display_name: user.displayName || user.email?.split("@")[0] || "Member",
-      avatar_url: user.photoURL || ""
-    });
-    openChat("global", null);
-  } else {
-    appShell.classList.add("hidden");
-    authScreen.classList.remove("hidden");
-    authStatus.textContent = "";
-  }
-});
-
-// Socket Events
-socket.on("connect", () => {
-  if (currentUser) {
-    socket.emit("register_user", {
-      uid: currentUser.uid,
-      email: currentUser.email,
-      display_name: currentUser.displayName || "Member",
-      avatar_url: currentUser.photoURL || ""
-    });
-    socket.emit("join_chat", activeChatId);
-  }
-});
-
-socket.on("self_profile", (profile) => {
-  if (!profile) return;
-  selfProfile = profile;
-  document.getElementById("self-name").textContent = profile.display_name || "Member";
-  document.getElementById("self-handle").textContent = `@${profile.username} • ID: ${profile.perm_id}`;
-  renderAvatar(document.getElementById("self-avatar"), profile.display_name, profile.avatar_url);
-});
-
-socket.on("directory_update", (users) => {
-  allUsers = users || [];
-  renderDirectory();
-  if (activePeer) {
-    const updated = allUsers.find((u) => u.uid === activePeer.uid);
-    if (updated) {
-      activePeer = updated;
-      document.getElementById("peer-subtitle").textContent = updated.is_online
-        ? `Online • @${updated.username} • ID: ${updated.perm_id}`
-        : `Offline • Last seen ${formatTime(updated.last_seen)}`;
-    }
-  }
-});
-
-socket.on("chat_history", ({ chatId, messages }) => {
-  if (chatId !== activeChatId) return;
-  messagesEl.innerHTML = "";
-  messages.forEach(renderMessage);
-});
-
-socket.on("new_message", (msg) => {
-  if (msg.chat_id === activeChatId) renderMessage(msg);
-});
-
-socket.on("user_typing", ({ chat_id, sender_name, is_typing }) => {
-  if (chat_id !== activeChatId) return;
-  const sub = document.getElementById("peer-subtitle");
-  if (is_typing) {
-    sub.textContent = `${sender_name} is typing...`;
-  } else if (activePeer) {
-    sub.textContent = activePeer.is_online ? `Online • @${activePeer.username}` : "Offline";
-  } else {
-    sub.textContent = `${allUsers.length} registered members`;
-  }
-});
-
-socket.on("view_once_opened", ({ message_id, viewed_by }) => {
-  const el = document.querySelector(`[data-msg-id="${message_id}"] .vo-area`);
-  if (el && currentUser && viewed_by.includes(currentUser.uid)) {
-    el.innerHTML = `<span class="muted-xs">Opened (View-Once expired)</span>`;
-  }
-});
-
-socket.on("message_deleted", ({ message_id }) => {
-  const el = document.querySelector(`[data-msg-id="${message_id}"] .msg-body`);
-  if (el) el.innerHTML = `<em style="opacity:0.7;">This message was deleted</em>`;
-});
-
-socket.on("public_rooms_update", (rooms) => {
-  document.getElementById("room-count").textContent = rooms.length;
-  publicRoomsListEl.innerHTML = "";
-  if (!rooms.length) {
-    publicRoomsListEl.innerHTML = `<p class="muted" style="padding:16px;">No active public call rooms right now.</p>`;
-    return;
-  }
-  rooms.forEach((r) => {
-    const div = document.createElement("div");
-    div.className = "chat-item";
-    div.innerHTML = `
-      <div class="avatar">VC</div>
-      <div class="item-info">
-        <div class="item-top">
-          <strong>${escapeHtml(r.title)}</strong>
-          <span class="badge live">${r.count} Live</span>
-        </div>
-        <p class="muted-xs">Host: ${escapeHtml(r.host_name)} • ${r.call_type.toUpperCase()}</p>
-      </div>
-    `;
-    div.onclick = () => joinCallRoom(r.room_id, r.title, r.call_type, r.host_name);
-    publicRoomsListEl.appendChild(div);
-  });
-});
-
-// Directory Rendering
-function renderDirectory() {
-  const query = document.getElementById("search-users-input").value.trim().toLowerCase();
-  const others = allUsers.filter((u) => {
-    if (currentUser && u.uid === currentUser.uid) return false;
-    if (!query) return true;
-    return (
-      (u.display_name || "").toLowerCase().includes(query) ||
-      (u.username || "").toLowerCase().includes(query) ||
-      String(u.perm_id || "").includes(query)
-    );
-  });
-
-  document.getElementById("user-count").textContent = allUsers.length;
-  usersListEl.innerHTML = "";
-
-  others.forEach((u) => {
-    const div = document.createElement("div");
-    div.className = "chat-item" + (activePeer && activePeer.uid === u.uid ? " active" : "");
-    div.innerHTML = `
-      <div class="avatar">
-        ${u.avatar_url ? `<img src="${u.avatar_url}" alt="">` : (u.display_name || "U")[0].toUpperCase()}
-        <span class="status-dot ${u.is_online ? "online" : ""}"></span>
-      </div>
-      <div class="item-info">
-        <div class="item-top">
-          <strong>${escapeHtml(u.display_name || u.username)}</strong>
-          <span class="badge">ID: ${u.perm_id}</span>
-        </div>
-        <p class="muted-xs">@${escapeHtml(u.username || "user")} • ${u.is_online ? "Online" : "Offline"}</p>
-      </div>
-    `;
-    div.onclick = () => {
-      const dmId = [currentUser.uid, u.uid].sort().join("__");
-      openChat(dmId, u);
-    };
-    usersListEl.appendChild(div);
+function registerMe() {
+  if (!authUser) return;
+  socket.emit("register_user", {
+    uid: authUser.uid,
+    email: authUser.email || "",
+    display_name: authUser.displayName || (authUser.isAnonymous ? "Guest" : authUser.email?.split("@")[0] || "Member"),
+    avatar_url: authUser.photoURL || ""
   });
 }
 
-document.getElementById("search-users-input").oninput = renderDirectory;
-
-function openChat(chatId, peerUser) {
-  activeChatId = chatId;
-  activePeer = peerUser;
-  appShell.classList.add("chat-open");
-
-  document.getElementById("global-chat-item").classList.toggle("active", chatId === "global");
-  renderDirectory();
-
-  const callActions = document.getElementById("direct-call-actions");
-  if (peerUser) {
-    document.getElementById("peer-title").textContent = peerUser.display_name || peerUser.username;
-    document.getElementById("peer-subtitle").textContent = peerUser.is_online
-      ? `Online • @${peerUser.username} • ID: ${peerUser.perm_id}`
-      : `Offline • @${peerUser.username}`;
-    renderAvatar(document.getElementById("peer-avatar"), peerUser.display_name, peerUser.avatar_url);
-    callActions.classList.remove("hidden");
+onAuthStateChanged(auth, (u) => {
+  authUser = u;
+  if (u) {
+    authView.classList.add("hidden");
+    appView.classList.remove("hidden");
+    registerMe();
+    openChat("global", null, null);
   } else {
-    document.getElementById("peer-title").textContent = "Global Community";
-    document.getElementById("peer-subtitle").textContent = `${allUsers.length} registered members`;
-    renderAvatar(document.getElementById("peer-avatar"), "G", "");
-    callActions.classList.add("hidden");
+    appView.classList.add("hidden");
+    authView.classList.remove("hidden");
+    authMsg.textContent = "";
   }
+});
 
-  messagesEl.innerHTML = "";
+socket.on("connect", () => {
+  registerMe();
+  if (authUser) socket.emit("join_chat", activeChat);
+});
+
+socket.on("self_profile", (p) => {
+  if (!p) return;
+  me = p;
+  document.getElementById("me-name").textContent = p.display_name || "Member";
+  document.getElementById("me-meta").textContent = `@${p.username} • ID: ${p.perm_id}`;
+  paintAv(document.getElementById("me-av"), p.display_name, p.avatar_url, true);
+});
+
+socket.on("state_sync", (s) => {
+  users = s.users || [];
+  groups = s.groups || [];
+  friendships = s.friendships || [];
+  blocks = s.blocks || [];
+  statuses = s.statuses || [];
+  renderPeople();
+  renderGroups();
+  renderStatuses();
+  refreshHeaderButtons();
+});
+
+socket.on("call_rooms_update", (rooms) => {
+  document.getElementById("cnt-calls").textContent = (rooms || []).length;
+  const el = document.getElementById("list-calls");
+  el.innerHTML = "";
+  (rooms || []).forEach((r) => {
+    const d = document.createElement("div");
+    d.className = "item";
+    d.innerHTML = `<div class="av">C</div><div class="item-body"><div class="item-top"><strong>${esc(r.title)}</strong><span class="chip">${r.count} live</span></div><span class="sub">${esc(r.host_name)} • ${r.call_type}</span></div>`;
+    d.onclick = () => joinCall(r.room_id, r.title, r.call_type, r.host_name);
+    el.appendChild(d);
+  });
+});
+
+function getFriendStatus(otherUid) {
+  if (!authUser) return "none";
+  const id = [authUser.uid, otherUid].sort().join("__");
+  const f = friendships.find((x) => x.id === id);
+  if (!f) return "none";
+  if (f.status === "accepted") return "friends";
+  if (f.status === "pending") return f.requester_uid === authUser.uid ? "sent" : "incoming";
+  return "none";
+}
+
+function isBlocked(otherUid) {
+  if (!authUser) return false;
+  return blocks.some((b) => b.blocker_uid === authUser.uid && b.blocked_uid === otherUid);
+}
+
+function renderPeople() {
+  const q = document.getElementById("search-box").value.trim().toLowerCase();
+  document.getElementById("cnt-people").textContent = users.length;
+  const el = document.getElementById("list-people");
+  el.innerHTML = "";
+
+  users.filter((u) => {
+    if (authUser && u.uid === authUser.uid) return false;
+    if (!q) return true;
+    return (u.display_name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q) || String(u.perm_id || "").includes(q);
+  }).forEach((u) => {
+    const fs = getFriendStatus(u.uid);
+    const bl = isBlocked(u.uid);
+    const d = document.createElement("div");
+    d.className = "item" + (activePeer && activePeer.uid === u.uid ? " active" : "");
+    d.innerHTML = `
+      <div class="av">${u.avatar_url ? `<img src="${u.avatar_url}" alt="">` : (u.display_name || "U")[0].toUpperCase()}<span class="dot ${u.is_online ? "on" : ""}"></span></div>
+      <div class="item-body">
+        <div class="item-top"><strong>${esc(u.display_name || u.username)}</strong><span class="chip">${bl ? "Blocked" : fs === "friends" ? "Friend" : "ID " + u.perm_id}</span></div>
+        <span class="sub">@${esc(u.username || "user")} • ${u.is_online ? "Online" : "Offline"}</span>
+      </div>
+    `;
+    d.onclick = () => openChat([authUser.uid, u.uid].sort().join("__"), u, null);
+    el.appendChild(d);
+  });
+}
+
+function renderGroups() {
+  document.getElementById("cnt-groups").textContent = groups.length;
+  const el = document.getElementById("list-groups");
+  el.innerHTML = "";
+  groups.forEach((g) => {
+    const role = g.admin_uid === authUser?.uid || (g.admins || []).includes(authUser?.uid) ? "Admin" : g.privacy;
+    const d = document.createElement("div");
+    d.className = "item" + (activeGroup && activeGroup.id === g.id ? " active" : "");
+    d.innerHTML = `<div class="av">G</div><div class="item-body"><div class="item-top"><strong>${esc(g.name)}</strong><span class="chip">${role}</span></div><span class="sub">${esc(g.description || "Group")} • ${(g.members || []).length} members</span></div>`;
+    d.onclick = () => {
+      if (!(g.members || []).includes(authUser.uid)) {
+        socket.emit("join_group", { group_id: g.id, uid: authUser.uid });
+      }
+      openChat(g.id, null, g);
+    };
+    el.appendChild(d);
+  });
+}
+
+function renderStatuses() {
+  document.getElementById("cnt-status").textContent = statuses.length;
+  const el = document.getElementById("list-status");
+  el.innerHTML = "";
+  statuses.forEach((s) => {
+    const d = document.createElement("div");
+    d.className = "item";
+    d.innerHTML = `
+      <div class="av">${(s.user_name || "S")[0].toUpperCase()}</div>
+      <div class="item-body">
+        <div class="item-top"><strong>${esc(s.user_name || "Member")}</strong><span class="chip">${fmtTime(s.created_at)}</span></div>
+        <span class="sub">${esc(s.caption || (s.media_type === "image" ? "Photo status" : "Video status"))}</span>
+        ${s.media_url && s.media_type === "image" ? `<img src="${s.media_url}" style="max-width:100%;border-radius:6px;margin-top:6px;" alt="">` : ""}
+      </div>
+    `;
+    el.appendChild(d);
+  });
+}
+
+document.getElementById("search-box").oninput = renderPeople;
+
+function openChat(chatId, peer, grp) {
+  activeChat = chatId;
+  activePeer = peer;
+  activeGroup = grp;
+  appView.classList.add("chat-open");
+  document.getElementById("row-global").classList.toggle("active", chatId === "global");
+  renderPeople();
+  renderGroups();
+  refreshHeaderButtons();
+  msgsEl.innerHTML = "";
   socket.emit("join_chat", chatId);
 }
 
-document.getElementById("global-chat-item").onclick = () => openChat("global", null);
-document.getElementById("mobile-back-btn").onclick = () => appShell.classList.remove("chat-open");
+function refreshHeaderButtons() {
+  const fBtn = document.getElementById("btn-friend-act");
+  const bBtn = document.getElementById("btn-block-act");
+  const gBtn = document.getElementById("btn-group-info");
+  const vBtn = document.getElementById("btn-voice-dm");
+  const vdBtn = document.getElementById("btn-video-dm");
 
-// Tabs
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.onclick = () => {
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-    btn.classList.add("active");
-    const target = btn.dataset.tab;
-    document.getElementById("people-tab").classList.toggle("hidden", target !== "people");
-    document.getElementById("rooms-tab").classList.toggle("hidden", target !== "rooms");
+  [fBtn, bBtn, gBtn, vBtn, vdBtn].forEach((x) => x.classList.add("hidden"));
+
+  if (activePeer) {
+    document.getElementById("peer-title").textContent = activePeer.display_name || activePeer.username;
+    document.getElementById("peer-sub").textContent = `${activePeer.is_online ? "Online" : "Offline"} • @${activePeer.username} • ID: ${activePeer.perm_id}`;
+    paintAv(document.getElementById("peer-av"), activePeer.display_name, activePeer.avatar_url, activePeer.is_online);
+
+    const fs = getFriendStatus(activePeer.uid);
+    fBtn.classList.remove("hidden");
+    if (fs === "none") { fBtn.textContent = "Add Friend"; fBtn.onclick = () => socket.emit("friend_request", { from_uid: authUser.uid, to_uid: activePeer.uid }); }
+    else if (fs === "sent") { fBtn.textContent = "Requested"; fBtn.onclick = null; }
+    else if (fs === "incoming") {
+      fBtn.textContent = "Accept Friend";
+      fBtn.onclick = () => socket.emit("friend_respond", { id: [authUser.uid, activePeer.uid].sort().join("__"), action: "accept" });
+    } else { fBtn.textContent = "Friends"; fBtn.onclick = null; }
+
+    const bl = isBlocked(activePeer.uid);
+    bBtn.classList.remove("hidden");
+    bBtn.textContent = bl ? "Unblock" : "Block";
+    bBtn.onclick = () => socket.emit("toggle_block", { blocker_uid: authUser.uid, blocked_uid: activePeer.uid });
+
+    vBtn.classList.remove("hidden");
+    vdBtn.classList.remove("hidden");
+  } else if (activeGroup) {
+    const freshG = groups.find((x) => x.id === activeGroup.id) || activeGroup;
+    activeGroup = freshG;
+    document.getElementById("peer-title").textContent = freshG.name;
+    document.getElementById("peer-sub").textContent = `${freshG.privacy.toUpperCase()} • ${(freshG.members || []).length} members`;
+    paintAv(document.getElementById("peer-av"), freshG.name, "", false);
+    gBtn.classList.remove("hidden");
+  } else {
+    document.getElementById("peer-title").textContent = "Global Room";
+    document.getElementById("peer-sub").textContent = `${users.length} registered members`;
+    paintAv(document.getElementById("peer-av"), "G", "", false);
+  }
+}
+
+document.getElementById("row-global").onclick = () => openChat("global", null, null);
+document.getElementById("btn-back").onclick = () => appView.classList.remove("chat-open");
+
+document.querySelectorAll(".tbtn").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tbtn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    const p = b.dataset.p;
+    ["people", "groups", "status", "calls"].forEach((k) => {
+      document.getElementById("pane-" + k).classList.toggle("hidden", k !== p);
+    });
   };
 });
 
-// Render Message
-function renderMessage(msg) {
-  const isMe = currentUser && msg.sender_uid === currentUser.uid;
-  const div = document.createElement("div");
-  div.className = "msg" + (isMe ? " me" : "");
-  div.dataset.msgId = msg.id;
-
-  const quoteHtml = msg.reply_preview
-    ? `<div class="quote-box">${escapeHtml(msg.reply_preview)}</div>`
-    : "";
-
-  let bodyHtml = "";
-  if (msg.is_deleted) {
-    bodyHtml = `<em style="opacity:0.7;">This message was deleted</em>`;
-  } else if (msg.view_once && msg.media_url) {
-    const alreadyOpened = currentUser && (msg.viewed_by || []).includes(currentUser.uid);
-    bodyHtml = `<div class="vo-area">${
-      alreadyOpened
-        ? `<span class="muted-xs">Opened (View-Once expired)</span>`
-        : `<button class="view-once-pill" data-open-vo="${msg.id}">Open View-Once Media</button>`
-    }</div>`;
-  } else {
-    const textPart = msg.text ? `<div>${escapeHtml(msg.text)}</div>` : "";
-    let mediaPart = "";
-    if (msg.media_url && msg.media_type === "image") {
-      mediaPart = `<img src="${msg.media_url}" alt="attachment" />`;
-    } else if (msg.media_url && msg.media_type === "video") {
-      mediaPart = `<video src="${msg.media_url}" controls></video>`;
+// Group Members & Admin Modal
+document.getElementById("btn-group-info").onclick = () => {
+  if (!activeGroup) return;
+  const amAdmin = activeGroup.admin_uid === authUser.uid || (activeGroup.admins || []).includes(authUser.uid);
+  document.getElementById("gm-title").textContent = `${activeGroup.name} Members`;
+  const list = document.getElementById("gm-list");
+  list.innerHTML = "";
+  (activeGroup.members || []).forEach((uid) => {
+    const u = users.find((x) => x.uid === uid) || { display_name: uid.slice(0, 8), username: "user" };
+    const isAdm = activeGroup.admin_uid === uid || (activeGroup.admins || []).includes(uid);
+    const row = document.createElement("div");
+    row.className = "gm-row";
+    row.innerHTML = `<div><strong>${esc(u.display_name)}</strong><span class="sub">@${esc(u.username)} ${isAdm ? "• Admin" : ""}</span></div>`;
+    if (amAdmin && uid !== authUser.uid) {
+      const act = document.createElement("div");
+      act.className = "row";
+      if (!isAdm) {
+        const pr = document.createElement("button");
+        pr.className = "btn btn-soft sm";
+        pr.textContent = "Make Admin";
+        pr.onclick = () => { socket.emit("group_member_action", { group_id: activeGroup.id, actor_uid: authUser.uid, target_uid: uid, action: "promote" }); document.getElementById("m-gmembers").classList.add("hidden"); };
+        act.appendChild(pr);
+      }
+      const kk = document.createElement("button");
+      kk.className = "btn btn-danger sm";
+      kk.textContent = "Remove";
+      kk.onclick = () => { socket.emit("group_member_action", { group_id: activeGroup.id, actor_uid: authUser.uid, target_uid: uid, action: "kick" }); document.getElementById("m-gmembers").classList.add("hidden"); };
+      act.appendChild(kk);
+      row.appendChild(act);
     }
-    bodyHtml = textPart + mediaPart;
+    list.appendChild(row);
+  });
+  document.getElementById("m-gmembers").classList.remove("hidden");
+};
+document.getElementById("x-gmembers").onclick = () => document.getElementById("m-gmembers").classList.add("hidden");
+
+// Messages
+socket.on("chat_history", ({ chatId, messages }) => {
+  if (chatId !== activeChat) return;
+  msgsEl.innerHTML = "";
+  (messages || []).forEach(drawMsg);
+});
+socket.on("new_message", (m) => { if (m.chat_id === activeChat) drawMsg(m); });
+socket.on("user_typing", ({ chat_id, sender_name, is_typing }) => {
+  if (chat_id === activeChat) document.getElementById("peer-sub").textContent = is_typing ? `${sender_name} typing...` : "Online";
+});
+socket.on("view_once_opened", ({ message_id, viewed_by }) => {
+  const el = document.querySelector(`[data-mid="${message_id}"] .vo-box`);
+  if (el && authUser && viewed_by.includes(authUser.uid)) el.textContent = "Opened";
+});
+socket.on("message_deleted", ({ message_id }) => {
+  const el = document.querySelector(`[data-mid="${message_id}"] .m-txt`);
+  if (el) el.innerHTML = `<em>Message deleted</em>`;
+});
+
+function drawMsg(m) {
+  if (activePeer && isBlocked(activePeer.uid) && m.sender_uid !== authUser?.uid) return;
+  const isMe = authUser && m.sender_uid === authUser.uid;
+  const d = document.createElement("div");
+  d.className = "m" + (isMe ? " me" : "");
+  d.dataset.mid = m.id;
+
+  let body = "";
+  if (m.is_deleted) body = `<em>Message deleted</em>`;
+  else if (m.view_once && m.media_url) {
+    const opened = authUser && (m.viewed_by || []).includes(authUser.uid);
+    body = opened ? `<span class="vo-box">Opened</span>` : `<button class="btn btn-soft sm vo-box" data-vo="${m.id}">Open View Once</button>`;
+  } else {
+    const t = m.text ? `<div>${esc(m.text)}</div>` : "";
+    let md = "";
+    if (m.media_url && m.media_type === "image") md = `<img src="${m.media_url}" alt="">`;
+    else if (m.media_url && m.media_type === "video") md = `<video src="${m.media_url}" controls></video>`;
+    else if (m.media_url && m.media_type === "audio") md = `<audio src="${m.media_url}" controls></audio>`;
+    body = t + md;
   }
 
-  div.innerHTML = `
-    <div class="msg-meta">
-      <span>${isMe ? "You" : escapeHtml(msg.sender_name || "Member")}</span>
-      <span>${formatTime(msg.created_at)}</span>
-    </div>
-    ${quoteHtml}
-    <div class="msg-body">${bodyHtml}</div>
-    ${!msg.is_deleted ? `
-      <div class="msg-actions">
-        <button class="reply-action">Reply</button>
-        ${isMe ? `<button class="delete-action">Delete</button>` : ""}
-      </div>
-    ` : ""}
+  d.innerHTML = `
+    <div class="m-top"><span>${isMe ? "You" : esc(m.sender_name || "Member")}</span><span>${fmtTime(m.created_at)}</span></div>
+    ${m.reply_preview ? `<div class="m-q">${esc(m.reply_preview)}</div>` : ""}
+    <div class="m-txt">${body}</div>
+    ${!m.is_deleted ? `<div class="m-act"><button class="rep">Reply</button>${isMe ? `<button class="del">Delete</button>` : ""}</div>` : ""}
   `;
 
-  // View-Once click
-  const voBtn = div.querySelector("[data-open-vo]");
-  if (voBtn) {
-    voBtn.onclick = () => {
-      window.open(msg.media_url, "_blank");
-      socket.emit("open_view_once", {
-        message_id: msg.id,
-        chat_id: activeChatId,
-        viewer_uid: currentUser.uid
-      });
-    };
-  }
+  d.querySelector("[data-vo]")?.addEventListener("click", () => {
+    window.open(m.media_url, "_blank");
+    socket.emit("open_view_once", { message_id: m.id, chat_id: activeChat, viewer_uid: authUser.uid });
+  });
+  d.querySelector(".rep")?.addEventListener("click", () => {
+    replyCtx = { id: m.id, preview: m.text || "[Media]" };
+    document.getElementById("reply-label").textContent = "Reply: " + replyCtx.preview;
+    document.getElementById("reply-strip").classList.remove("hidden");
+    msgBox.focus();
+  });
+  d.querySelector(".del")?.addEventListener("click", () => {
+    socket.emit("delete_message", { message_id: m.id, chat_id: activeChat, uid: authUser.uid });
+  });
 
-  // Reply click
-  const repBtn = div.querySelector(".reply-action");
-  if (repBtn) {
-    repBtn.onclick = () => {
-      replyContext = {
-        id: msg.id,
-        preview: msg.text || "[Media attachment]"
-      };
-      document.getElementById("reply-bar-text").textContent = replyContext.preview;
-      document.getElementById("reply-bar").classList.remove("hidden");
-      msgInput.focus();
-    };
-  }
-
-  // Delete click
-  const delBtn = div.querySelector(".delete-action");
-  if (delBtn) {
-    delBtn.onclick = () => {
-      socket.emit("delete_message", {
-        message_id: msg.id,
-        chat_id: activeChatId,
-        uid: currentUser.uid
-      });
-    };
-  }
-
-  messagesEl.appendChild(div);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  msgsEl.appendChild(d);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 
-document.getElementById("cancel-reply-btn").onclick = () => {
-  replyContext = null;
-  document.getElementById("reply-bar").classList.add("hidden");
+document.getElementById("reply-clear").onclick = () => { replyCtx = null; document.getElementById("reply-strip").classList.add("hidden"); };
+document.getElementById("btn-vo").onclick = (e) => { viewOnce = !viewOnce; e.currentTarget.classList.toggle("active", viewOnce); };
+
+msgBox.oninput = () => {
+  if (!me) return;
+  socket.emit("typing", { chat_id: activeChat, sender_name: me.display_name, is_typing: true });
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => socket.emit("typing", { chat_id: activeChat, sender_name: me.display_name, is_typing: false }), 1200);
 };
 
-// View-Once toggle
-document.getElementById("view-once-toggle").onclick = (e) => {
-  viewOnceEnabled = !viewOnceEnabled;
-  e.currentTarget.classList.toggle("active", viewOnceEnabled);
-};
-
-// Typing & Send
-msgInput.addEventListener("input", () => {
-  if (!selfProfile) return;
-  socket.emit("typing", {
-    chat_id: activeChatId,
-    sender_name: selfProfile.display_name,
-    is_typing: true
-  });
-  clearTimeout(typingTimeout);
-  typingTimeout = setTimeout(() => {
-    socket.emit("typing", {
-      chat_id: activeChatId,
-      sender_name: selfProfile.display_name,
-      is_typing: false
-    });
-  }, 1500);
-});
-
-function sendMessage() {
-  if (!currentUser) return;
-  const text = msgInput.value.trim();
-  if (!text) return;
-
+function sendText() {
+  if (!authUser) return;
+  const txt = msgBox.value.trim();
+  if (!txt) return;
   socket.emit("send_message", {
-    chat_id: activeChatId,
-    sender_uid: currentUser.uid,
-    sender_name: selfProfile?.display_name || currentUser.email,
-    text,
-    reply_to_id: replyContext?.id || null,
-    reply_preview: replyContext?.preview || null
+    chat_id: activeChat, sender_uid: authUser.uid, sender_name: me?.display_name || "Member",
+    text: txt, reply_to_id: replyCtx?.id || null, reply_preview: replyCtx?.preview || null
   });
-
-  msgInput.value = "";
-  replyContext = null;
-  document.getElementById("reply-bar").classList.add("hidden");
+  msgBox.value = "";
+  replyCtx = null;
+  document.getElementById("reply-strip").classList.add("hidden");
 }
+document.getElementById("btn-send").onclick = sendText;
+msgBox.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
 
-document.getElementById("send-btn").onclick = sendMessage;
-msgInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendMessage();
-});
-
-// Upload Attachment to Cloudinary
-document.getElementById("file-input").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file || !currentUser) return;
-  const isVideo = file.type.startsWith("video/");
-  const url = await uploadToCloudinary(file, isVideo ? "video" : "image");
+document.getElementById("file-pick").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f || !authUser) return;
+  const isVid = f.type.startsWith("video/");
+  const url = await uploadMedia(f, isVid ? "video" : "image");
   if (url) {
     socket.emit("send_message", {
-      chat_id: activeChatId,
-      sender_uid: currentUser.uid,
-      sender_name: selfProfile?.display_name || "Member",
-      text: "",
-      media_url: url,
-      media_type: isVideo ? "video" : "image",
-      view_once: viewOnceEnabled
+      chat_id: activeChat, sender_uid: authUser.uid, sender_name: me?.display_name || "Member",
+      text: "", media_url: url, media_type: isVid ? "video" : "image", view_once: viewOnce
     });
   }
   e.target.value = "";
-  viewOnceEnabled = false;
-  document.getElementById("view-once-toggle").classList.remove("active");
+  viewOnce = false;
+  document.getElementById("btn-vo").classList.remove("active");
 };
 
-async function uploadToCloudinary(file, resourceType = "image") {
+document.getElementById("btn-mic-note").onclick = async (e) => {
+  if (!authUser) return;
+  if (!recording) {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(st);
+    chunks = [];
+    rec.ondataavailable = (ev) => chunks.push(ev.data);
+    rec.onstop = async () => {
+      st.getTracks().forEach((t) => t.stop());
+      const url = await uploadMedia(new File([new Blob(chunks, { type: "audio/webm" })], "note.webm", { type: "audio/webm" }), "video");
+      if (url) socket.emit("send_message", { chat_id: activeChat, sender_uid: authUser.uid, sender_name: me?.display_name || "Member", text: "", media_url: url, media_type: "audio" });
+    };
+    rec.start();
+    recording = true;
+    e.currentTarget.classList.add("active");
+  } else {
+    rec.stop();
+    recording = false;
+    document.getElementById("btn-mic-note").classList.remove("active");
+  }
+};
+
+document.getElementById("btn-map").onclick = () => {
+  if (!authUser || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const { latitude: la, longitude: lo } = pos.coords;
+    socket.emit("send_message", {
+      chat_id: activeChat, sender_uid: authUser.uid, sender_name: me?.display_name || "Member",
+      text: `Map: https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=16/${la}/${lo}`
+    });
+  }, (err) => alert(err.message));
+};
+
+async function uploadMedia(file, kind) {
   const fd = new FormData();
   fd.append("file", file);
   fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
-    { method: "POST", body: fd }
-  );
-  const data = await res.json();
-  return data.secure_url || null;
+  const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${kind}/upload`, { method: "POST", body: fd });
+  const j = await r.json();
+  return j.secure_url || null;
 }
 
-// Profile Modal
-function openProfileModal() {
-  if (!selfProfile) return;
-  document.getElementById("modal-perm-id").textContent = selfProfile.perm_id;
-  document.getElementById("edit-display-name").value = selfProfile.display_name || "";
-  document.getElementById("edit-username").value = selfProfile.username || "";
-  document.getElementById("edit-bio").value = selfProfile.bio || "";
-  document.getElementById("profile-msg").textContent = "";
-  document.getElementById("profile-modal").classList.remove("hidden");
-}
-
-document.getElementById("open-profile-btn").onclick = openProfileModal;
-document.getElementById("profile-gear-btn").onclick = openProfileModal;
-document.getElementById("close-profile-modal").onclick = () =>
-  document.getElementById("profile-modal").classList.add("hidden");
-
-document.getElementById("save-profile-btn").onclick = async () => {
-  const avatarFile = document.getElementById("avatar-file-input").files[0];
-  let avatarUrl = selfProfile?.avatar_url || "";
-  if (avatarFile) {
-    document.getElementById("profile-msg").textContent = "Uploading photo...";
-    const uploaded = await uploadToCloudinary(avatarFile, "image");
-    if (uploaded) avatarUrl = uploaded;
-  }
-
+// Modals: Profile, Group, Status
+document.getElementById("me-trigger").onclick = () => {
+  if (!me) return;
+  document.getElementById("m-pid").textContent = me.perm_id;
+  document.getElementById("m-name").value = me.display_name || "";
+  document.getElementById("m-user").value = me.username || "";
+  document.getElementById("m-bio").value = me.bio || "";
+  document.getElementById("m-pnote").textContent = "";
+  document.getElementById("m-profile").classList.remove("hidden");
+};
+document.getElementById("x-profile").onclick = () => document.getElementById("m-profile").classList.add("hidden");
+document.getElementById("m-psave").onclick = async () => {
+  const f = document.getElementById("m-av-file").files[0];
+  let av = me?.avatar_url || "";
+  if (f) { const up = await uploadMedia(f, "image"); if (up) av = up; }
   socket.emit("update_profile", {
-    uid: currentUser.uid,
-    display_name: document.getElementById("edit-display-name").value,
-    username: document.getElementById("edit-username").value,
-    bio: document.getElementById("edit-bio").value,
-    avatar_url: avatarUrl
+    uid: authUser.uid, display_name: document.getElementById("m-name").value,
+    username: document.getElementById("m-user").value, bio: document.getElementById("m-bio").value, avatar_url: av
   });
 };
-
-socket.on("profile_error", (msg) => {
-  document.getElementById("profile-msg").textContent = msg;
+socket.on("profile_status", ({ ok, msg }) => {
+  document.getElementById("m-pnote").textContent = msg;
+  if (ok) setTimeout(() => document.getElementById("m-profile").classList.add("hidden"), 500);
 });
 
-socket.on("profile_saved", (msg) => {
-  document.getElementById("profile-msg").textContent = msg;
-  setTimeout(() => document.getElementById("profile-modal").classList.add("hidden"), 700);
-});
-
-// ================= MULTI-USER VOICE & VIDEO CALLS =================
-
-function openCreateRoomModal() {
-  document.getElementById("create-room-modal").classList.remove("hidden");
-}
-document.getElementById("new-call-room-btn").onclick = openCreateRoomModal;
-document.getElementById("start-public-call-btn").onclick = openCreateRoomModal;
-document.getElementById("close-room-modal").onclick = () =>
-  document.getElementById("create-room-modal").classList.add("hidden");
-
-document.getElementById("launch-room-btn").onclick = () => {
-  const title = document.getElementById("room-title-input").value.trim() || "Live Discussion Room";
-  const callType = document.getElementById("room-type-select").value;
-  const privacy = document.getElementById("room-privacy-select").value;
-  const prefix = privacy === "public" ? "pub_" : "prv_";
-  const roomId = prefix + Date.now();
-
-  document.getElementById("create-room-modal").classList.add("hidden");
-  joinCallRoom(roomId, title, callType, selfProfile?.display_name || "Host");
-};
-
-// Direct 1-on-1 Call Buttons
-document.getElementById("voice-call-btn").onclick = () => startDirectCall("audio");
-document.getElementById("video-call-btn").onclick = () => startDirectCall("video");
-
-function startDirectCall(callType) {
-  if (!activePeer || !currentUser) return;
-  const roomId = "prv_" + [currentUser.uid, activePeer.uid].sort().join("_");
-  socket.emit("call_invite", {
-    target_uid: activePeer.uid,
-    caller_uid: currentUser.uid,
-    caller_name: selfProfile?.display_name || "Member",
-    room_id: roomId,
-    call_type: callType
+document.getElementById("btn-new-group").onclick = () => document.getElementById("m-group").classList.remove("hidden");
+document.getElementById("x-group").onclick = () => document.getElementById("m-group").classList.add("hidden");
+document.getElementById("g-submit").onclick = () => {
+  socket.emit("create_group", {
+    name: document.getElementById("g-title").value, description: document.getElementById("g-about").value,
+    privacy: document.getElementById("g-type").value, admin_uid: authUser.uid
   });
-  joinCallRoom(roomId, `Call with ${activePeer.display_name}`, callType, selfProfile?.display_name);
-}
-
-socket.on("incoming_call", (data) => {
-  pendingIncomingCall = data;
-  document.getElementById("incoming-caller-name").textContent = `${data.caller_name} is calling...`;
-  document.getElementById("incoming-call-type").textContent =
-    data.call_type === "video" ? "Private Video Call" : "Private Voice Call";
-  document.getElementById("incoming-call-modal").classList.remove("hidden");
-});
-
-document.getElementById("accept-call-btn").onclick = () => {
-  if (!pendingIncomingCall) return;
-  const { room_id, caller_name, call_type } = pendingIncomingCall;
-  document.getElementById("incoming-call-modal").classList.add("hidden");
-  joinCallRoom(room_id, `Call with ${caller_name}`, call_type, caller_name);
-  pendingIncomingCall = null;
+  document.getElementById("m-group").classList.add("hidden");
 };
 
-document.getElementById("decline-call-btn").onclick = () => {
-  if (pendingIncomingCall) {
-    socket.emit("call_decline", {
-      caller_uid: pendingIncomingCall.caller_uid,
-      decliner_name: selfProfile?.display_name || "User"
-    });
+document.getElementById("btn-new-status").onclick = () => document.getElementById("m-status").classList.remove("hidden");
+document.getElementById("x-status").onclick = () => document.getElementById("m-status").classList.add("hidden");
+document.getElementById("s-submit").onclick = async () => {
+  const f = document.getElementById("s-file").files[0];
+  let url = "", mtype = "text";
+  if (f) {
+    mtype = f.type.startsWith("video/") ? "video" : "image";
+    url = await uploadMedia(f, mtype);
   }
-  document.getElementById("incoming-call-modal").classList.add("hidden");
-  pendingIncomingCall = null;
+  socket.emit("post_status", {
+    user_uid: authUser.uid, user_name: me?.display_name || "Member",
+    caption: document.getElementById("s-cap").value, media_url: url, media_type: mtype
+  });
+  document.getElementById("s-cap").value = "";
+  document.getElementById("m-status").classList.add("hidden");
 };
 
-socket.on("call_declined", ({ decliner_name }) => {
-  alert(`${decliner_name} declined the call.`);
-  leaveCall();
-});
+// Calls
+document.getElementById("btn-new-call").onclick = () => document.getElementById("m-call").classList.remove("hidden");
+document.getElementById("x-call").onclick = () => document.getElementById("m-call").classList.add("hidden");
+document.getElementById("c-go").onclick = () => {
+  const title = document.getElementById("c-name").value.trim() || "Call Room";
+  const mode = document.getElementById("c-mode").value;
+  const vis = document.getElementById("c-vis").value;
+  const rid = (vis === "public" ? "pub_" : "prv_") + Date.now();
+  document.getElementById("m-call").classList.add("hidden");
+  joinCall(rid, title, mode, me?.display_name || "Host");
+};
 
-async function joinCallRoom(roomId, title, callType, hostName) {
+document.getElementById("btn-voice-dm").onclick = () => dmCall("audio");
+document.getElementById("btn-video-dm").onclick = () => dmCall("video");
+function dmCall(kind) {
+  if (!activePeer) return;
+  const rid = "prv_" + [authUser.uid, activePeer.uid].sort().join("_");
+  socket.emit("call_invite", { target_uid: activePeer.uid, caller_uid: authUser.uid, caller_name: me?.display_name || "Member", room_id: rid, call_type: kind });
+  joinCall(rid, activePeer.display_name, kind, me?.display_name || "Caller");
+}
+
+socket.on("incoming_call", (d) => {
+  incCall = d;
+  document.getElementById("inc-who").textContent = `${d.caller_name} calling`;
+  document.getElementById("inc-kind").textContent = d.call_type.toUpperCase();
+  document.getElementById("m-inc").classList.remove("hidden");
+});
+document.getElementById("inc-yes").onclick = () => {
+  if (!incCall) return;
+  document.getElementById("m-inc").classList.add("hidden");
+  joinCall(incCall.room_id, incCall.caller_name, incCall.call_type, incCall.caller_name);
+  incCall = null;
+};
+document.getElementById("inc-no").onclick = () => {
+  if (incCall) socket.emit("call_decline", { caller_uid: incCall.caller_uid, decliner_name: me?.display_name || "User" });
+  document.getElementById("m-inc").classList.add("hidden");
+  incCall = null;
+};
+socket.on("call_declined", () => { alert("Call declined"); endCall(); });
+
+async function joinCall(rid, title, kind, host) {
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: callType === "video"
-    });
-    document.getElementById("local-video").srcObject = localStream;
-    activeCallRoomId = roomId;
-
-    document.getElementById("active-call-title").textContent = title;
-    document.getElementById("call-overlay").classList.remove("hidden");
-
-    socket.emit("join_call_room", {
-      room_id: roomId,
-      uid: currentUser.uid,
-      name: selfProfile?.display_name || "Member",
-      room_title: title,
-      call_type: callType,
-      host_name: hostName
-    });
-  } catch (err) {
-    alert("Microphone/Camera permission denied: " + err.message);
-  }
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+    document.getElementById("me-vid").srcObject = localStream;
+    activeCall = rid;
+    document.getElementById("stage-title").textContent = title;
+    document.getElementById("call-stage").classList.remove("hidden");
+    socket.emit("join_call_room", { room_id: rid, uid: authUser.uid, name: me?.display_name || "Member", room_title: title, call_type: kind, host_name: host });
+  } catch (e) { alert(e.message); }
 }
 
-socket.on("existing_call_peers", async (peers) => {
-  for (const peer of peers) {
-    const pc = createPeerConnection(peer.socketId, peer.name);
+socket.on("existing_peers", async (peers) => {
+  for (const p of peers) {
+    const pc = ensurePc(p.socketId, p.name);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    socket.emit("webrtc_signal", { to: peer.socketId, signal: { sdp: pc.localDescription } });
+    socket.emit("webrtc_signal", { to: p.socketId, signal: { sdp: pc.localDescription } });
   }
-  updateParticipantCount();
+  updCnt();
 });
-
-socket.on("user_joined_call", ({ socketId, name }) => {
-  createPeerConnection(socketId, name);
-  updateParticipantCount();
-});
-
+socket.on("peer_joined", ({ socketId, name }) => { ensurePc(socketId, name); updCnt(); });
 socket.on("webrtc_signal", async ({ from, signal }) => {
-  let pc = peerConnections.get(from);
-  if (!pc) pc = createPeerConnection(from, "Participant");
-
+  const pc = ensurePc(from, "Peer");
   if (signal.sdp) {
     await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
     if (signal.sdp.type === "offer") {
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
       socket.emit("webrtc_signal", { to: from, signal: { sdp: pc.localDescription } });
     }
   } else if (signal.candidate) {
     await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
   }
 });
-
-socket.on("user_left_call", ({ socketId }) => {
-  const pc = peerConnections.get(socketId);
-  if (pc) pc.close();
-  peerConnections.delete(socketId);
-  const tile = document.getElementById("tile_" + socketId);
-  if (tile) tile.remove();
-  updateParticipantCount();
+socket.on("peer_left", ({ socketId }) => {
+  pcs.get(socketId)?.close();
+  pcs.delete(socketId);
+  document.getElementById("vt_" + socketId)?.remove();
+  updCnt();
 });
 
-function createPeerConnection(remoteSocketId, remoteName) {
-  if (peerConnections.has(remoteSocketId)) return peerConnections.get(remoteSocketId);
-
-  const pc = new RTCPeerConnection(ICE_CONFIG);
-  peerConnections.set(remoteSocketId, pc);
-
-  if (localStream) {
-    localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
-  }
-
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      socket.emit("webrtc_signal", { to: remoteSocketId, signal: { candidate: e.candidate } });
-    }
-  };
-
+function ensurePc(sid, name) {
+  if (pcs.has(sid)) return pcs.get(sid);
+  const pc = new RTCPeerConnection(ICE);
+  pcs.set(sid, pc);
+  if (localStream) localStream.getTracks().forEach((tr) => pc.addTrack(tr, localStream));
+  pc.onicecandidate = (e) => { if (e.candidate) socket.emit("webrtc_signal", { to: sid, signal: { candidate: e.candidate } }); };
   pc.ontrack = (e) => {
-    let tile = document.getElementById("tile_" + remoteSocketId);
+    let tile = document.getElementById("vt_" + sid);
     if (!tile) {
       tile = document.createElement("div");
-      tile.className = "video-tile";
-      tile.id = "tile_" + remoteSocketId;
-      tile.innerHTML = `<video autoplay playsinline></video><span class="tile-label">${escapeHtml(remoteName)}</span>`;
-      document.getElementById("video-grid").appendChild(tile);
+      tile.className = "vtile";
+      tile.id = "vt_" + sid;
+      tile.innerHTML = `<video autoplay playsinline></video><span class="vtag">${esc(name)}</span>`;
+      document.getElementById("stage-grid").appendChild(tile);
     }
     tile.querySelector("video").srcObject = e.streams[0];
   };
-
   return pc;
 }
 
-function updateParticipantCount() {
-  document.getElementById("active-call-count").textContent =
-    `${peerConnections.size + 1} participant(s)`;
+function updCnt() { document.getElementById("stage-cnt").textContent = `${pcs.size + 1} connected`; }
+function endCall() {
+  if (activeCall) socket.emit("leave_call_room", { room_id: activeCall });
+  activeCall = null;
+  pcs.forEach((pc) => pc.close());
+  pcs.clear();
+  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+  document.querySelectorAll(".vtile[id^='vt_']").forEach((x) => x.remove());
+  document.getElementById("call-stage").classList.add("hidden");
 }
 
-function leaveCall() {
-  if (activeCallRoomId) {
-    socket.emit("leave_call_room", { room_id: activeCallRoomId });
-    activeCallRoomId = null;
-  }
-  peerConnections.forEach((pc) => pc.close());
-  peerConnections.clear();
-
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
-
-  document.querySelectorAll(".video-tile[id^='tile_']").forEach((el) => el.remove());
-  document.getElementById("call-overlay").classList.add("hidden");
-}
-
-document.getElementById("leave-call-btn").onclick = leaveCall;
-
-document.getElementById("toggle-mic-btn").onclick = (e) => {
-  if (!localStream) return;
-  const track = localStream.getAudioTracks()[0];
-  if (track) {
-    track.enabled = !track.enabled;
-    e.target.textContent = track.enabled ? "Mute Mic" : "Unmute Mic";
-  }
+document.getElementById("stage-end").onclick = endCall;
+document.getElementById("stage-mic").onclick = (e) => {
+  const tr = localStream?.getAudioTracks()[0];
+  if (tr) { tr.enabled = !tr.enabled; e.target.textContent = tr.enabled ? "Mute Mic" : "Unmute Mic"; }
+};
+document.getElementById("stage-cam").onclick = (e) => {
+  const tr = localStream?.getVideoTracks()[0];
+  if (tr) { tr.enabled = !tr.enabled; e.target.textContent = tr.enabled ? "Camera Off" : "Camera On"; }
 };
 
-document.getElementById("toggle-cam-btn").onclick = (e) => {
-  if (!localStream) return;
-  const track = localStream.getVideoTracks()[0];
-  if (track) {
-    track.enabled = !track.enabled;
-    e.target.textContent = track.enabled ? "Camera Off" : "Camera On";
-  }
-};
-
-// Helpers
-function renderAvatar(el, name, url) {
-  if (url) {
-    el.innerHTML = `<img src="${url}" alt="">`;
-  } else {
-    el.textContent = (name || "U")[0].toUpperCase();
-  }
+function paintAv(el, name, url, on) {
+  el.innerHTML = (url ? `<img src="${url}" alt="">` : (name || "U")[0].toUpperCase()) + `<span class="dot ${on ? "on" : ""}"></span>`;
 }
-
-function formatTime(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (m) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[m]));
-}
+function fmtTime(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
