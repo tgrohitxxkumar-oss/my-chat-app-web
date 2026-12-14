@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js";
+
 import {
   getAuth,
   onAuthStateChanged,
@@ -13,22 +13,13 @@ import {
   signOut
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyCDgBBirCP0wg0Z8Pc0e4s0AmTO8lQ-PQg",
-  authDomain: "my-chat-app-6b808.firebaseapp.com",
-  projectId: "my-chat-app-6b808",
-  storageBucket: "my-chat-app-6b808.firebasestorage.app",
-  messagingSenderId: "826925022460",
-  appId: "1:826925022460:web:c248ee8d3c771e6baeeb79"
-};
+
 
 const RENDER_SERVER_URL = "https://my-chat-server-4fmw.onrender.com";
 const CLOUDINARY_CLOUD_NAME = "i8sioqvt";
 const CLOUDINARY_UPLOAD_PRESET = "chat_upload";
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+
 const socket = io(RENDER_SERVER_URL, {
   transports: ["websocket", "polling"],
   reconnection: true,
@@ -135,7 +126,7 @@ document.querySelectorAll(".bnav").forEach((b) => {
 });
 
 document.getElementById("btn-google").onclick = async () => { try { await signInWithPopup(auth, googleProvider); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
-document.getElementById("btn-guest").onclick = async () => { try { await signInAnonymously(auth); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
+document.getElementById("btn-guest").onclick = () => { enterGuestSession(); };
 document.getElementById("btn-login").onclick = async () => { try { await signInWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
 document.getElementById("btn-signup").onclick = async () => {
   try {
@@ -149,10 +140,7 @@ document.getElementById("btn-reset-pass").onclick = async () => {
   if (!em) return;
   try { await sendPasswordResetEmail(auth, em); document.getElementById("auth-msg").textContent = "Reset email sent."; } catch (e) { document.getElementById("auth-msg").textContent = e.message; }
 };
-document.getElementById("btn-upgrade-google").onclick = async () => {
-  if (!fbUser?.isAnonymous) return;
-  try { const r = await linkWithPopup(fbUser, googleProvider); fbUser = r.user; document.getElementById("guest-banner").classList.add("hidden"); syncIdentity(); toast("Linked"); } catch (e) { toast(e.message); }
-};
+document.getElementById("btn-upgrade-google").onclick = () => { toast("Guest session active"); };
 document.getElementById("btn-close-guest").onclick = () => document.getElementById("guest-banner").classList.add("hidden");
 
 function syncIdentity() {
@@ -168,20 +156,28 @@ function syncIdentity() {
   });
 }
 
-onAuthStateChanged(auth, (u) => {
-  fbUser = u;
-  if (u) {
-    document.getElementById("auth-screen").classList.add("hidden");
-    document.getElementById("app-screen").classList.remove("hidden");
-    document.getElementById("guest-banner").classList.toggle("hidden", !u.isAnonymous);
-    if (socket.connected) { document.getElementById("conn-banner").classList.add("hidden"); syncIdentity(); }
-    else document.getElementById("conn-banner").classList.remove("hidden");
-  } else {
-    me = null;
-    document.getElementById("app-screen").classList.add("hidden");
-    document.getElementById("auth-screen").classList.remove("hidden");
+
+const GUEST_UID_KEY = "velochat_guest_uid_v1";
+function getOrCreateGuestUid() {
+  let uid = localStorage.getItem(GUEST_UID_KEY);
+  if (!uid) {
+    uid = "guest_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+    localStorage.setItem(GUEST_UID_KEY, uid);
   }
-});
+  return uid;
+}
+function enterGuestSession() {
+  fbUser = { uid: getOrCreateGuestUid(), email: "", displayName: "Guest", photoURL: "", isAnonymous: true };
+  document.getElementById("auth-screen")?.classList.add("hidden");
+  document.getElementById("app-screen")?.classList.remove("hidden");
+  document.getElementById("guest-banner")?.classList.remove("hidden");
+  if (socket.connected) {
+    document.getElementById("conn-banner")?.classList.add("hidden");
+    syncIdentity();
+  } else {
+    document.getElementById("conn-banner")?.classList.remove("hidden");
+  }
+}
 
 socket.on("connect", () => {
   document.getElementById("conn-banner").classList.add("hidden");
@@ -686,11 +682,11 @@ function renderSettings() {
   const rows = [
     { t: "Account", s: myProfile ? `@${myProfile.username}` : "Profile", cls: "c-blue", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`, fn: openEditView },
     { t: "Accounts", s: `${known.length} saved`, cls: "c-teal", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/></svg>`, fn: () => openSheet("Accounts", (box, close) => {
-      known.forEach((a) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-soft full"; b.textContent = a.name; b.onclick = () => { close(); signOut(auth); }; box.appendChild(b); });
+      known.forEach((a) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-soft full"; b.textContent = a.name; b.onclick = () => { close(); (() => { localStorage.removeItem(GUEST_UID_KEY); myProfile = null; fbUser = null; document.getElementById("app-screen")?.classList.add("hidden"); document.getElementById("auth-screen")?.classList.remove("hidden"); })(); }; box.appendChild(b); });
     })},
     { t: "Privacy & Security", s: "Visibility & sessions", cls: "c-green", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`, fn: () => toast("Synced") },
     { t: "Notifications", s: "Alerts & sound", cls: "c-rose", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg>`, fn: () => toast("Synced") },
-    { t: "Sign Out", s: "Logout", cls: "c-slate", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`, fn: () => signOut(auth) }
+    { t: "Sign Out", s: "Logout", cls: "c-slate", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`, fn: () => (() => { localStorage.removeItem(GUEST_UID_KEY); myProfile = null; fbUser = null; document.getElementById("app-screen")?.classList.add("hidden"); document.getElementById("auth-screen")?.classList.remove("hidden"); })() }
   ];
 
   wrap.innerHTML = `<div class="group-card">${rows.map((r, i) => `
