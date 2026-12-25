@@ -1,24 +1,19 @@
-
-import {
-  getAuth,
-  onAuthStateChanged,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInAnonymously,
-  linkWithPopup,
-  signOut
-} from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
-
-
-
 const RENDER_SERVER_URL = "https://my-chat-server-4fmw.onrender.com";
 const CLOUDINARY_CLOUD_NAME = "i8sioqvt";
 const CLOUDINARY_UPLOAD_PRESET = "chat_upload";
 
+const GUEST_UID_KEY = "velochat_guest_uid_v1";
+const SID_KEY = "velochat_sid_main";
+const ACCOUNTS_KEY = "velochat_accounts_v2";
+
+function getOrCreateGuestUid() {
+  let uid = localStorage.getItem(GUEST_UID_KEY);
+  if (!uid) {
+    uid = "guest_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+    localStorage.setItem(GUEST_UID_KEY, uid);
+  }
+  return uid;
+}
 
 const socket = io(RENDER_SERVER_URL, {
   transports: ["websocket", "polling"],
@@ -29,7 +24,7 @@ const socket = io(RENDER_SERVER_URL, {
 
 let fbUser = null;
 let me = null;
-let state = {
+let store = {
   users: [], friendships: [], blocks: [], favourites: [],
   groups: [], chatMeta: [], stickers: [], statuses: [],
   callHistory: [], sessions: [], settingsRows: []
@@ -66,9 +61,6 @@ let voiceChunks = [];
 let leafletMap = null;
 let leafletMarkers = null;
 
-const SID_KEY = "velochat_sid_main";
-const ACCOUNTS_KEY = "velochat_accounts_v2";
-
 function getSid() {
   let s = localStorage.getItem(SID_KEY);
   if (!s) { s = "vc_" + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem(SID_KEY, s); }
@@ -78,7 +70,7 @@ function getSid() {
 function rememberAccount(u) {
   if (!u?.uid) return;
   const arr = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]").filter((x) => x.uid !== u.uid);
-  arr.unshift({ uid: u.uid, name: u.display_name || u.username || u.email || "Account", username: u.username || "" });
+  arr.unshift({ uid: u.uid, name: u.display_name || u.username || u.email || "Guest", username: u.username || "" });
   localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(arr.slice(0, 6)));
 }
 
@@ -125,58 +117,55 @@ document.querySelectorAll(".bnav").forEach((b) => {
   };
 });
 
-document.getElementById("btn-google").onclick = async () => { try { await signInWithPopup(auth, googleProvider); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
-document.getElementById("btn-guest").onclick = () => { enterGuestSession(); };
-document.getElementById("btn-login").onclick = async () => { try { await signInWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value); } catch (e) { document.getElementById("auth-msg").textContent = e.message; } };
-document.getElementById("btn-signup").onclick = async () => {
-  try {
-    const c = await createUserWithEmailAndPassword(auth, document.getElementById("auth-email").value.trim(), document.getElementById("auth-pass").value);
-    if (c.user) await sendEmailVerification(c.user);
-    document.getElementById("auth-msg").textContent = "Verification email sent.";
-  } catch (e) { document.getElementById("auth-msg").textContent = e.message; }
-};
-document.getElementById("btn-reset-pass").onclick = async () => {
-  const em = document.getElementById("auth-email").value.trim();
-  if (!em) return;
-  try { await sendPasswordResetEmail(auth, em); document.getElementById("auth-msg").textContent = "Reset email sent."; } catch (e) { document.getElementById("auth-msg").textContent = e.message; }
-};
-document.getElementById("btn-upgrade-google").onclick = () => { toast("Guest session active"); };
-document.getElementById("btn-close-guest").onclick = () => document.getElementById("guest-banner").classList.add("hidden");
-
 function syncIdentity() {
   if (!fbUser || !socket.connected) return;
   socket.emit("auth_register", {
     uid: fbUser.uid,
-    email: fbUser.email || "",
-    display_name: fbUser.displayName || (fbUser.isAnonymous ? "Guest" : fbUser.email?.split("@")[0] || "Member"),
-    avatar_url: fbUser.photoURL || "",
-    is_guest: Boolean(fbUser.isAnonymous),
+    email: "",
+    display_name: fbUser.displayName || "Guest",
+    avatar_url: "",
+    is_guest: true,
     session_id: getSid(),
     device_label: navigator.platform || "Android"
   });
 }
 
-
-const GUEST_UID_KEY = "velochat_guest_uid_v1";
-function getOrCreateGuestUid() {
-  let uid = localStorage.getItem(GUEST_UID_KEY);
-  if (!uid) {
-    uid = "guest_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
-    localStorage.setItem(GUEST_UID_KEY, uid);
-  }
-  return uid;
-}
 function enterGuestSession() {
   fbUser = { uid: getOrCreateGuestUid(), email: "", displayName: "Guest", photoURL: "", isAnonymous: true };
-  document.getElementById("auth-screen")?.classList.add("hidden");
-  document.getElementById("app-screen")?.classList.remove("hidden");
-  document.getElementById("guest-banner")?.classList.remove("hidden");
+  document.getElementById("auth-screen").classList.add("hidden");
+  document.getElementById("app-screen").classList.remove("hidden");
+  document.getElementById("guest-banner").classList.remove("hidden");
+  document.getElementById("auth-msg").textContent = "";
   if (socket.connected) {
-    document.getElementById("conn-banner")?.classList.add("hidden");
+    document.getElementById("conn-banner").classList.add("hidden");
     syncIdentity();
   } else {
-    document.getElementById("conn-banner")?.classList.remove("hidden");
+    document.getElementById("conn-banner").classList.remove("hidden");
   }
+}
+
+function logoutGuestSession() {
+  localStorage.removeItem(GUEST_UID_KEY);
+  me = null;
+  fbUser = null;
+  currentChatId = null;
+  currentPeer = null;
+  document.getElementById("app-screen").classList.add("hidden");
+  document.getElementById("auth-screen").classList.remove("hidden");
+}
+
+document.getElementById("btn-guest").onclick = () => {
+  enterGuestSession();
+  const url = new URL(location.href);
+  if (url.searchParams.get("guest") !== "1") {
+    url.searchParams.set("guest", "1");
+    history.replaceState(null, "", url.toString());
+  }
+};
+document.getElementById("btn-close-guest").onclick = () => document.getElementById("guest-banner").classList.add("hidden");
+
+if (new URLSearchParams(location.search).get("guest") === "1" || localStorage.getItem(GUEST_UID_KEY)) {
+  enterGuestSession();
 }
 
 socket.on("connect", () => {
@@ -196,7 +185,7 @@ socket.on("profile_ready", (p) => {
 });
 
 socket.on("app_state", (next) => {
-  state = { ...state, ...next };
+  store = { ...store, ...next };
   renderFolders();
   renderChats();
   renderCalls();
@@ -205,13 +194,13 @@ socket.on("app_state", (next) => {
   if (currentTab === "profile") renderProfile();
   if (currentTab === "settings") renderSettings();
   if (currentPeer) {
-    const fresh = state.users.find((u) => u.uid === currentPeer.uid);
+    const fresh = store.users.find((u) => u.uid === currentPeer.uid);
     if (fresh) { currentPeer = fresh; document.getElementById("room-sub").textContent = fresh.is_online ? "online" : fmtLastSeen(fresh.last_seen); }
   }
 });
 
 function pairKey(a, b) { return [String(a), String(b)].sort().join("__"); }
-function getMeta(cid) { return state.chatMeta.find((m) => m.owner_uid === fbUser?.uid && m.chat_id === cid) || {}; }
+function getMeta(cid) { return store.chatMeta.find((m) => m.owner_uid === fbUser?.uid && m.chat_id === cid) || {}; }
 
 function renderFolders() {
   const bar = document.getElementById("folder-bar");
@@ -230,9 +219,9 @@ function getConversations() {
   if (!fbUser) return [];
   const items = [
     { id: "saved_" + fbUser.uid, kind: "personal", title: "Saved Messages", sub: "Notes", online: true, peer: null, isSaved: true },
-    { id: "global", kind: "group", title: "Global Lounge", sub: `${state.users.length} members`, online: false, peer: null }
+    { id: "global", kind: "group", title: "Global Lounge", sub: `${store.users.length} members`, online: false, peer: null }
   ];
-  state.users.filter((u) => u.uid !== fbUser.uid).forEach((u) => {
+  store.users.filter((u) => u.uid !== fbUser.uid).forEach((u) => {
     const nm = u.display_name || u.name || u.username || "Member";
     items.push({
       id: pairKey(fbUser.uid, u.uid), kind: "personal", title: nm,
@@ -240,7 +229,7 @@ function getConversations() {
       avatarUrl: u.avatar_url || "", online: Boolean(u.is_online), peer: u
     });
   });
-  state.groups.forEach((g) => {
+  store.groups.forEach((g) => {
     items.push({
       id: g.id, kind: g.kind === "channel" ? "channel" : "group", title: g.name,
       sub: `${(g.members || []).length} members`, avatarUrl: g.avatar_url || "", online: false, peer: null
@@ -364,7 +353,7 @@ document.getElementById("btn-smart-action").onclick = async () => {
       editCtx = null;
     } else {
       socket.emit("chat_send", {
-        chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Member",
+        chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest",
         text: txt, reply_to_id: replyCtx?.id || null, reply_preview: replyCtx?.preview || null
       });
     }
@@ -384,7 +373,7 @@ document.getElementById("btn-smart-action").onclick = async () => {
         st.getTracks().forEach((t) => t.stop());
         const blob = new Blob(voiceChunks, { type: "audio/webm" });
         const url = await uploadFile(new File([blob], "voice.webm", { type: "audio/webm" }), "video");
-        if (url) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Member", text: "", media_url: url, media_type: "audio" });
+        if (url) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest", text: "", media_url: url, media_type: "audio" });
         voiceRecorder = null;
       };
       voiceRecorder.start();
@@ -450,7 +439,7 @@ function renderMessages() {
     ).join("");
 
     card.innerHTML = `
-      <div class="m-meta"><span>${mine ? "You" : esc(m.sender_name || "Member")}${m.is_edited ? " • edited" : ""}</span><span>${fmtTime(m.created_at)} • ${esc(tickText(m))}</span></div>
+      <div class="m-meta"><span>${mine ? "You" : esc(m.sender_name || "Guest")}${m.is_edited ? " • edited" : ""}</span><span>${fmtTime(m.created_at)} • ${esc(tickText(m))}</span></div>
       ${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}
       ${m.text ? `<div class="m-body selectable">${formatRich(m.text)}</div>` : ""}
       ${mediaHtml}
@@ -511,7 +500,7 @@ document.getElementById("btn-room-menu").onclick = () => {
       box.innerHTML = `<input id="p_q" type="text" placeholder="Name" /><input id="p_a" type="text" placeholder="Name" /><input id="p_b" type="text" placeholder="Name" /><button id="p_go" type="button" class="btn btn-primary full">Send</button>`;
       box.querySelector("#p_go").onclick = () => {
         const q = box.querySelector("#p_q").value.trim();
-        if (q) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Member", text: q, poll_data: { question: q, options: [{ label: box.querySelector("#p_a").value.trim() || "Yes", voters: [] }, { label: box.querySelector("#p_b").value.trim() || "No", voters: [] }] } });
+        if (q) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest", text: q, poll_data: { question: q, options: [{ label: box.querySelector("#p_a").value.trim() || "Yes", voters: [] }, { label: box.querySelector("#p_b").value.trim() || "No", voters: [] }] } });
         close();
       };
     })],
@@ -526,7 +515,7 @@ document.getElementById("btn-room-menu").onclick = () => {
         const pt = [pos.coords.latitude, pos.coords.longitude];
         leafletMap?.setView(pt, 15); leafletMarkers?.clearLayers();
         if (window.L) L.marker(pt).addTo(leafletMarkers);
-        socket.emit("live_location_update", { chat_id: currentChatId, user_uid: fbUser.uid, user_name: me?.display_name || "Member", lat: pt[0], lon: pt[1], duration_min: 15 });
+        socket.emit("live_location_update", { chat_id: currentChatId, user_uid: fbUser.uid, user_name: me?.display_name || "Guest", lat: pt[0], lon: pt[1], duration_min: 15 });
       });
     }],
     [m.pinned ? "Unpin" : "Pin", () => socket.emit("chat_meta_update", { owner_uid: fbUser.uid, chat_id: currentChatId, patch: { pinned: !m.pinned } })],
@@ -564,7 +553,7 @@ document.getElementById("chat-attach-input").onchange = async (e) => {
   for (const f of Array.from(e.target.files || [])) {
     const mtype = f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "image";
     const url = await uploadFile(f, mtype === "image" ? "image" : "video");
-    if (url) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Member", text: "", media_url: url, media_type: mtype });
+    if (url) socket.emit("chat_send", { chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest", text: "", media_url: url, media_type: mtype });
   }
   e.target.value = "";
 };
@@ -572,7 +561,7 @@ document.getElementById("chat-attach-input").onchange = async (e) => {
 function renderProfile() {
   if (!me) return;
   const wrap = document.getElementById("profile-body");
-  const nm = me.display_name || me.name || me.username || "Member";
+  const nm = me.display_name || me.name || me.username || "Guest";
 
   const rows = [];
   if (me.bio) rows.push({ val: me.bio, sub: "Bio", cls: "c-teal", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/></svg>` });
@@ -680,13 +669,13 @@ function renderSettings() {
   const wrap = document.getElementById("settings-body");
   const known = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]");
   const rows = [
-    { t: "Account", s: myProfile ? `@${myProfile.username}` : "Profile", cls: "c-blue", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`, fn: openEditView },
-    { t: "Accounts", s: `${known.length} saved`, cls: "c-teal", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/></svg>`, fn: () => openSheet("Accounts", (box, close) => {
-      known.forEach((a) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-soft full"; b.textContent = a.name; b.onclick = () => { close(); (() => { localStorage.removeItem(GUEST_UID_KEY); myProfile = null; fbUser = null; document.getElementById("app-screen")?.classList.add("hidden"); document.getElementById("auth-screen")?.classList.remove("hidden"); })(); }; box.appendChild(b); });
+    { t: "Account", s: me ? `@${me.username}` : "Guest", cls: "c-blue", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`, fn: openEditView },
+    { t: "Guest Sessions", s: `${known.length} saved`, cls: "c-teal", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/></svg>`, fn: () => openSheet("Guest Sessions", (box, close) => {
+      known.forEach((a) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-soft full"; b.textContent = a.name; b.onclick = () => { close(); logoutGuestSession(); }; box.appendChild(b); });
     })},
     { t: "Privacy & Security", s: "Visibility & sessions", cls: "c-green", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`, fn: () => toast("Synced") },
     { t: "Notifications", s: "Alerts & sound", cls: "c-rose", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg>`, fn: () => toast("Synced") },
-    { t: "Sign Out", s: "Logout", cls: "c-slate", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`, fn: () => (() => { localStorage.removeItem(GUEST_UID_KEY); myProfile = null; fbUser = null; document.getElementById("app-screen")?.classList.add("hidden"); document.getElementById("auth-screen")?.classList.remove("hidden"); })() }
+    { t: "Reset Guest", s: "Start fresh guest ID", cls: "c-slate", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`, fn: logoutGuestSession }
   ];
 
   wrap.innerHTML = `<div class="group-card">${rows.map((r, i) => `
@@ -728,7 +717,7 @@ document.getElementById("btn-creator-next").onclick = async () => {
   const av = f ? (await uploadFile(f, "image") || "") : "";
   if (creatorKind === "call") {
     const rid = (isPub ? "pub_" : "prv_") + Date.now();
-    socket.emit("call_log_add", { room_id: rid, title: name, call_type: "video", visibility: isPub ? "public" : "private", host_uid: fbUser.uid, host_name: me?.display_name || "Host", status: "live" });
+    socket.emit("call_log_add", { room_id: rid, title: name, call_type: "video", visibility: isPub ? "public" : "private", host_uid: fbUser.uid, host_name: me?.display_name || "Guest", status: "live" });
     startCall(rid, name, "video");
     return;
   }
@@ -795,7 +784,7 @@ function renderUpdates() {
 document.getElementById("btn-add-status").onclick = () => {
   openSheet("Status", (box, close) => {
     box.innerHTML = `<input id="s_in" type="text" placeholder="Name" /><button id="s_go" type="button" class="btn btn-primary full">Post</button>`;
-    box.querySelector("#s_go").onclick = () => { const v = box.querySelector("#s_in").value.trim(); if (v) socket.emit("status_post", { user_uid: fbUser.uid, user_name: me?.display_name || "Member", kind: "text", caption: v }); close(); };
+    box.querySelector("#s_go").onclick = () => { const v = box.querySelector("#s_in").value.trim(); if (v) socket.emit("status_post", { user_uid: fbUser.uid, user_name: me?.display_name || "Guest", kind: "text", caption: v }); close(); };
   });
 };
 
@@ -823,11 +812,10 @@ async function startCall(roomId, title, type = "video") {
   } catch (e) { toast(e.message); }
 
   try {
-    const idTok = fbUser ? await fbUser.getIdToken() : "";
     const res = await fetch(`${RENDER_SERVER_URL}/api/livekit-token`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${idTok}` },
-      body: JSON.stringify({ uid: fbUser.uid, name: me?.display_name || "Member", room_id: roomId })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: fbUser.uid, name: me?.display_name || "Guest", room_id: roomId })
     });
     if (res.ok && window.LivekitClient) {
       const data = await res.json();
@@ -844,7 +832,7 @@ async function startCall(roomId, title, type = "video") {
     }
   } catch {}
 
-  socket.emit("join_call_room", { room_id: roomId, uid: fbUser.uid, name: me?.display_name || "Member", call_type: type, title, visibility: roomId.startsWith("pub_") ? "public" : "private" });
+  socket.emit("join_call_room", { room_id: roomId, uid: fbUser.uid, name: me?.display_name || "Guest", call_type: type, title, visibility: roomId.startsWith("pub_") ? "public" : "private" });
 }
 
 document.getElementById("btn-start-audio-unlock").onclick = () => {
@@ -889,7 +877,7 @@ document.getElementById("btn-c-hand").onclick = () => { callHand = !callHand; so
 document.getElementById("btn-c-chat").onclick = () => {
   openSheet("Chat", (box) => {
     box.innerHTML = `<div class="row"><input id="cc_in" type="text" placeholder="Message" /><button id="cc_go" type="button" class="btn btn-primary xs">Send</button></div>`;
-    box.querySelector("#cc_go").onclick = () => { const v = box.querySelector("#cc_in").value.trim(); if (v && activeCallId) socket.emit("call_chat_msg", { room_id: activeCallId, sender: me?.display_name || "Member", text: v }); box.querySelector("#cc_in").value = ""; };
+    box.querySelector("#cc_go").onclick = () => { const v = box.querySelector("#cc_in").value.trim(); if (v && activeCallId) socket.emit("call_chat_msg", { room_id: activeCallId, sender: me?.display_name || "Guest", text: v }); box.querySelector("#cc_in").value = ""; };
   });
 };
 
