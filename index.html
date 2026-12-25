@@ -18,10 +18,11 @@
         </span>
         <div>
           <h1>VeloChat</h1>
-          <span class="sub-txt">Guest access &amp; real-time chat</span>
+          <span class="sub-txt">Google sign-in &amp; guest access</span>
         </div>
       </div>
 
+      <button id="btn-google" type="button" class="btn btn-outline full">Continue with Google</button>
       <button id="btn-guest" type="button" class="btn btn-primary full">Continue as Guest</button>
       <p id="auth-msg" class="feedback"></p>
     </div>
@@ -36,6 +37,7 @@
     <div id="guest-banner" class="banner info hidden">
       <span>Guest mode</span>
       <div class="row">
+        <button id="btn-upgrade-google" type="button" class="btn btn-primary xs">Link Google</button>
         <button id="btn-close-guest" type="button" class="icon-xs" aria-label="Dismiss">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
