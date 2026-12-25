@@ -18,12 +18,22 @@
         </span>
         <div>
           <h1>VeloChat</h1>
-          <span class="sub-txt">Google sign-in &amp; guest access</span>
+          <span class="sub-txt">Google, Email &amp; Guest access</span>
         </div>
       </div>
 
       <button id="btn-google" type="button" class="btn btn-outline full">Continue with Google</button>
-      <button id="btn-guest" type="button" class="btn btn-primary full">Continue as Guest</button>
+      <button id="btn-guest" type="button" class="btn btn-soft full">Continue as Guest</button>
+
+      <div class="divider"><span>or</span></div>
+
+      <input id="auth-email" type="email" autocomplete="email" placeholder="Email" />
+      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password" />
+      <div class="row">
+        <button id="btn-login" type="button" class="btn btn-primary flex-1">Sign In</button>
+        <button id="btn-signup" type="button" class="btn btn-soft flex-1">Register</button>
+      </div>
+      <button id="btn-reset-pass" type="button" class="link-btn">Forgot password?</button>
       <p id="auth-msg" class="feedback"></p>
     </div>
   </div>
