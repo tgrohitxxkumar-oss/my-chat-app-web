@@ -22,5 +22,7 @@ btn?.addEventListener("click", () => {
   const uid = getOrCreateGuestUid();
   if (previewEl) previewEl.textContent = uid;
   if (statusEl) statusEl.textContent = "Opening app...";
-  window.location.replace("./index.html?guest=1");
+  const target = new URL("./index.html", location.href);
+  target.searchParams.set("guest", "1");
+  window.location.replace(target.toString());
 });
