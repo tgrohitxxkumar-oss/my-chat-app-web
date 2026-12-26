@@ -134,25 +134,123 @@
     }
   }
 
+  const FB_PROJECT_ID = "my-chat-app-6b808";
+  const DEFAULT_FB_CONFIG = {
+    apiKey: "AIzaSyCDgBBirCP0wg0Z8Pc0e4s0AmTO8lQ-PQg",
+    authDomain: FB_PROJECT_ID + ".firebaseapp.com",
+    projectId: FB_PROJECT_ID,
+    storageBucket: FB_PROJECT_ID + ".firebasestorage.app",
+    messagingSenderId: "826925022460",
+    appId: "1:826925022460:web:c248ee8d3c771e6baeeb79"
+  };
+
   function getSavedFirebaseConfig() {
     if (window.VELOCHAT_FIREBASE_CONFIG?.apiKey) return window.VELOCHAT_FIREBASE_CONFIG;
     try {
       const raw = localStorage.getItem(FB_CONFIG_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed?.apiKey && parsed?.authDomain ? parsed : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.apiKey && parsed?.authDomain) return parsed;
+      }
+    } catch {}
+    return DEFAULT_FB_CONFIG;
+  }
+
+  let __vcFbInstance = null;
+  let __vcRealUser = null;
+  let __vcSocketHooked = false;
+
+  function getVcSessionId() {
+    try {
+      let s = localStorage.getItem("velochat_sid_main");
+      if (!s) {
+        s = "vc_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem("velochat_sid_main", s);
+      }
+      return s;
     } catch {
-      return null;
+      return "vc_" + Date.now().toString(36);
     }
   }
 
+  function emitRealAuth(user) {
+    if (!user || typeof socket === "undefined" || !socket) return;
+    const payload = {
+      uid: user.uid,
+      email: user.email || "",
+      display_name: user.displayName || (user.email ? user.email.split("@")[0] : "User"),
+      avatar_url: user.photoURL || "",
+      is_guest: false,
+      session_id: getVcSessionId(),
+      device_label: navigator.platform || "Android"
+    };
+    if (socket.connected) {
+      socket.emit("auth_register", payload);
+      document.getElementById("conn-banner")?.classList.add("hidden");
+    } else {
+      document.getElementById("conn-banner")?.classList.remove("hidden");
+    }
+  }
+
+  function enterFirebaseUser(user) {
+    if (!user) return;
+    __vcRealUser = user;
+    const normalized = {
+      uid: user.uid,
+      email: user.email || "",
+      displayName: user.displayName || (user.email ? user.email.split("@")[0] : "User"),
+      photoURL: user.photoURL || "",
+      isAnonymous: false
+    };
+    try {
+      if (typeof fbUser !== "undefined") fbUser = normalized;
+    } catch {}
+    window.fbUser = normalized;
+
+    document.getElementById("auth-screen")?.classList.add("hidden");
+    document.getElementById("guest-banner")?.classList.add("hidden");
+    document.getElementById("app-screen")?.classList.remove("hidden");
+    const msg = document.getElementById("auth-msg");
+    if (msg) msg.textContent = "";
+
+    // Override app.js syncIdentity so reconnects keep is_guest: false and real email/avatar
+    if (!__vcSocketHooked) {
+      __vcSocketHooked = true;
+      window.syncIdentity = () => {
+        if (__vcRealUser) emitRealAuth(__vcRealUser);
+      };
+      if (typeof socket !== "undefined" && socket?.on) {
+        socket.on("connect", () => {
+          if (__vcRealUser) setTimeout(() => emitRealAuth(__vcRealUser), 60);
+        });
+      }
+    }
+    emitRealAuth(normalized);
+  }
+
+  function formatAuthError(e) {
+    const code = e?.code || "";
+    if (code === "auth/unauthorized-domain") {
+      return `Add "${location.hostname}" in Firebase Console → Auth → Authorized domains.`;
+    }
+    if (code === "auth/operation-not-allowed") {
+      return "Enable this sign-in method in Firebase Console → Authentication → Sign-in method.";
+    }
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      return "Sign-in cancelled.";
+    }
+    return e?.message || "Sign-in failed";
+  }
+
   async function loadFirebaseAuth() {
+    if (__vcFbInstance) return __vcFbInstance;
     const cfg = getSavedFirebaseConfig();
     if (!cfg) return null;
     const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
     const authMod = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
     const app = getApps().length ? getApps()[0] : initializeApp(cfg);
-    return { auth: authMod.getAuth(app), ...authMod };
+    __vcFbInstance = { auth: authMod.getAuth(app), ...authMod };
+    return __vcFbInstance;
   }
 
   function triggerGuest() {
@@ -189,94 +287,102 @@
       card.className = "dp-card";
       box.appendChild(card);
 
-      let pickerMode = "days";
-      const renderPicker = () => {
-        const fDay = new Date(viewYear, viewMonth, 1).getDay();
-        const sOff = (fDay + 6) % 7;
-        const dInM = new Date(viewYear, viewMonth + 1, 0).getDate();
-        let bodyHtml = "";
-        if (pickerMode === "months") {
-          bodyHtml = `<div class="dp-pop-grid">${MONTHS.map((m, i) =>
-            `<button type="button" class="dp-pop-item${i === viewMonth ? " selected" : ""}" data-m="${i}">${m.slice(0, 3)}</button>`
-          ).join("")}</div>`;
-        } else if (pickerMode === "years") {
-          let yrs = "";
-          for (let y = now.getFullYear() + 2; y >= 1940; y--) {
-            yrs += `<button type="button" class="dp-pop-item${y === viewYear ? " selected" : ""}" data-y="${y}">${y}</button>`;
-          }
-          bodyHtml = `<div class="dp-pop-grid dp-pop-scroll">${yrs}</div>`;
-        } else {
-          let gHtml = "";
-          for (let i = 0; i < sOff; i++) gHtml += `<button type="button" class="dp-day empty" disabled></button>`;
-          for (let d = 1; d <= dInM; d++) {
-            const isToday = d === now.getDate() && viewMonth === now.getMonth() && viewYear === now.getFullYear();
-            const isSel = selected && d === selected.getDate() && viewMonth === selected.getMonth() && viewYear === selected.getFullYear();
-            gHtml += `<button type="button" class="dp-day${isSel ? " selected" : isToday ? " today" : ""}" data-d="${d}">${d}</button>`;
-          }
-          bodyHtml = `<div class="dp-weekdays"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="dp-grid">${gHtml}</div>`;
-        }
+      const render = () => {
+        const firstDay = new Date(viewYear, viewMonth, 1);
+        const startOffset = (firstDay.getDay() + 6) % 7;
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
-        card.innerHTML = `
-          <div class="dp-head">
-            <button type="button" class="icon-xs" id="dp-prev" aria-label="Previous month">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-            <div class="dp-years" style="flex:1;justify-content:center;padding:0 6px;">
-              <button type="button" class="dp-pill-btn${pickerMode === "months" ? " active" : ""}" id="dp-month-btn">${MONTHS[viewMonth]}</button>
-              <button type="button" class="dp-pill-btn${pickerMode === "years" ? " active" : ""}" id="dp-year-btn">${viewYear}</button>
+        let pickerMode = "days";
+        const renderPicker = () => {
+          const fDay = new Date(viewYear, viewMonth, 1).getDay();
+          const sOff = (fDay + 6) % 7;
+          const dInM = new Date(viewYear, viewMonth + 1, 0).getDate();
+          let bodyHtml = "";
+          if (pickerMode === "months") {
+            bodyHtml = `<div class="dp-pop-grid">${MONTHS.map((m, i) =>
+              `<button type="button" class="dp-pop-item${i === viewMonth ? " selected" : ""}" data-m="${i}">${m.slice(0, 3)}</button>`
+            ).join("")}</div>`;
+          } else if (pickerMode === "years") {
+            let yrs = "";
+            for (let y = now.getFullYear() + 2; y >= 1940; y--) {
+              yrs += `<button type="button" class="dp-pop-item${y === viewYear ? " selected" : ""}" data-y="${y}">${y}</button>`;
+            }
+            bodyHtml = `<div class="dp-pop-grid dp-pop-scroll">${yrs}</div>`;
+          } else {
+            let gHtml = "";
+            for (let i = 0; i < sOff; i++) gHtml += `<button type="button" class="dp-day empty" disabled></button>`;
+            for (let d = 1; d <= dInM; d++) {
+              const isToday = d === now.getDate() && viewMonth === now.getMonth() && viewYear === now.getFullYear();
+              const isSel = selected && d === selected.getDate() && viewMonth === selected.getMonth() && viewYear === selected.getFullYear();
+              gHtml += `<button type="button" class="dp-day${isSel ? " selected" : isToday ? " today" : ""}" data-d="${d}">${d}</button>`;
+            }
+            bodyHtml = `<div class="dp-weekdays"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="dp-grid">${gHtml}</div>`;
+          }
+
+          card.innerHTML = `
+            <div class="dp-head">
+              <button type="button" class="icon-xs" id="dp-prev" aria-label="Previous month">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div class="dp-years" style="flex:1;justify-content:center;padding:0 6px;">
+                <button type="button" class="dp-pill-btn${pickerMode === "months" ? " active" : ""}" id="dp-month-btn">${MONTHS[viewMonth]}</button>
+                <button type="button" class="dp-pill-btn${pickerMode === "years" ? " active" : ""}" id="dp-year-btn">${viewYear}</button>
+              </div>
+              <button type="button" class="icon-xs" id="dp-next" aria-label="Next month">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
             </div>
-            <button type="button" class="icon-xs" id="dp-next" aria-label="Next month">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
-            </button>
-          </div>
-          ${bodyHtml}
-          <div class="dp-actions">
-            <button type="button" class="btn btn-soft flex-1" id="dp-clear">Clear</button>
-            <button type="button" class="btn btn-soft flex-1" id="dp-cancel">Cancel</button>
-            <button type="button" class="btn btn-primary flex-1" id="dp-ok">Done</button>
-          </div>
-        `;
+            ${bodyHtml}
+            <div class="dp-actions">
+              <button type="button" class="btn btn-soft flex-1" id="dp-clear">Clear</button>
+              <button type="button" class="btn btn-soft flex-1" id="dp-cancel">Cancel</button>
+              <button type="button" class="btn btn-primary flex-1" id="dp-ok">Done</button>
+            </div>
+          `;
 
-        card.querySelector("#dp-prev").onclick = () => {
-          pickerMode = "days";
-          viewMonth -= 1;
-          if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
-          renderPicker();
-        };
-        card.querySelector("#dp-next").onclick = () => {
-          pickerMode = "days";
-          viewMonth += 1;
-          if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
-          renderPicker();
-        };
-        card.querySelector("#dp-month-btn").onclick = () => { pickerMode = pickerMode === "months" ? "days" : "months"; renderPicker(); };
-        card.querySelector("#dp-year-btn").onclick = () => { pickerMode = pickerMode === "years" ? "days" : "years"; renderPicker(); };
-        card.querySelectorAll(".dp-pop-item[data-m]").forEach((b) => {
-          b.onclick = () => { viewMonth = Number(b.dataset.m); pickerMode = "days"; renderPicker(); };
-        });
-        card.querySelectorAll(".dp-pop-item[data-y]").forEach((b) => {
-          b.onclick = () => { viewYear = Number(b.dataset.y); pickerMode = "days"; renderPicker(); };
-        });
-        card.querySelectorAll(".dp-day[data-d]").forEach((btn) => {
-          btn.onclick = () => { selected = new Date(viewYear, viewMonth, Number(btn.dataset.d)); renderPicker(); };
-        });
-        card.querySelector("#dp-clear").onclick = () => {
-          inputEl.value = "";
-          inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-          inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-          close();
-        };
-        card.querySelector("#dp-cancel").onclick = close;
-        card.querySelector("#dp-ok").onclick = () => {
-          if (selected) {
-            inputEl.value = fmtIso(selected);
+          card.querySelector("#dp-prev").onclick = () => {
+            pickerMode = "days";
+            viewMonth -= 1;
+            if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+            renderPicker();
+          };
+          card.querySelector("#dp-next").onclick = () => {
+            pickerMode = "days";
+            viewMonth += 1;
+            if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+            renderPicker();
+          };
+          card.querySelector("#dp-month-btn").onclick = () => { pickerMode = pickerMode === "months" ? "days" : "months"; renderPicker(); };
+          card.querySelector("#dp-year-btn").onclick = () => { pickerMode = pickerMode === "years" ? "days" : "years"; renderPicker(); };
+          card.querySelectorAll(".dp-pop-item[data-m]").forEach((b) => {
+            b.onclick = () => { viewMonth = Number(b.dataset.m); pickerMode = "days"; renderPicker(); };
+          });
+          card.querySelectorAll(".dp-pop-item[data-y]").forEach((b) => {
+            b.onclick = () => { viewYear = Number(b.dataset.y); pickerMode = "days"; renderPicker(); };
+          });
+          card.querySelectorAll(".dp-day[data-d]").forEach((btn) => {
+            btn.onclick = () => { selected = new Date(viewYear, viewMonth, Number(btn.dataset.d)); renderPicker(); };
+          });
+          card.querySelector("#dp-clear").onclick = () => {
+            inputEl.value = "";
             inputEl.dispatchEvent(new Event("input", { bubbles: true }));
             inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-          close();
+            close();
+          };
+          card.querySelector("#dp-cancel").onclick = close;
+          card.querySelector("#dp-ok").onclick = () => {
+            if (selected) {
+              inputEl.value = fmtIso(selected);
+              inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+              inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            close();
+          };
         };
+        renderPicker();
+        return;
       };
-      renderPicker();
+      render();
     });
   }
 
@@ -395,20 +501,64 @@
       document.getElementById("btn-auth-mode").textContent = authIsSignup ? "Already have an account? Sign In" : "New here? Create account";
     });
 
-    document.getElementById("btn-google")?.addEventListener("click", async () => {
-      const msg = document.getElementById("auth-msg");
+    // Auto-restore Firebase session & handle mobile redirect sign-in
+    (async () => {
       try {
         const fb = await loadFirebaseAuth();
-        if (!fb) {
-          if (msg) msg.textContent = "Google sign-in needs Firebase config — continuing as Guest.";
-          openFirebaseSetupSheet();
+        if (!fb) return;
+        try {
+          const redir = await fb.getRedirectResult(fb.auth);
+          if (redir?.user) {
+            enterFirebaseUser(redir.user);
+            toast("Signed in with Google");
+          }
+        } catch (re) {
+          const msg = document.getElementById("auth-msg");
+          if (msg && re?.code) msg.textContent = formatAuthError(re);
+        }
+        fb.onAuthStateChanged(fb.auth, (user) => {
+          if (user && !user.isAnonymous) {
+            enterFirebaseUser(user);
+          }
+        });
+      } catch {}
+    })();
+
+    async function doGoogleSignIn(msgEl) {
+      const fb = await loadFirebaseAuth();
+      if (!fb) {
+        if (msgEl) msgEl.textContent = "Google sign-in needs Firebase config.";
+        openFirebaseSetupSheet();
+        return;
+      }
+      const provider = new fb.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      try {
+        const cred = await fb.signInWithPopup(fb.auth, provider);
+        if (cred?.user) {
+          enterFirebaseUser(cred.user);
+          toast("Signed in with Google");
+        }
+      } catch (e) {
+        const code = e?.code || "";
+        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+          toast("Redirecting to Google...");
+          await fb.signInWithRedirect(fb.auth, provider);
           return;
         }
-        await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
-        toast("Signed in with Google");
+        throw e;
+      }
+    }
+
+    document.getElementById("btn-google")?.addEventListener("click", async () => {
+      const msg = document.getElementById("auth-msg");
+      if (msg) msg.textContent = "";
+      try {
+        await doGoogleSignIn(msg);
       } catch (e) {
-        if (msg) msg.textContent = (e?.message || "Google sign-in failed") + " — switching to Guest.";
-        setTimeout(triggerGuest, 800);
+        const m = formatAuthError(e);
+        if (msg) msg.textContent = m;
+        toast(m);
       }
     });
 
@@ -417,18 +567,24 @@
       const email = document.getElementById("auth-email")?.value.trim();
       const pass = document.getElementById("auth-pass")?.value;
       const msg = document.getElementById("auth-msg");
+      if (msg) msg.textContent = "";
       try {
         const fb = await loadFirebaseAuth();
         if (!fb) {
-          if (msg) msg.textContent = "Email login needs Firebase config — continuing as Guest.";
+          if (msg) msg.textContent = "Email login needs Firebase config.";
           openFirebaseSetupSheet();
           return;
         }
-        if (authIsSignup) await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
-        else await fb.signInWithEmailAndPassword(fb.auth, email, pass);
-        toast("Signed in");
+        const cred = authIsSignup
+          ? await fb.createUserWithEmailAndPassword(fb.auth, email, pass)
+          : await fb.signInWithEmailAndPassword(fb.auth, email, pass);
+        if (cred?.user) {
+          enterFirebaseUser(cred.user);
+          toast("Signed in");
+        }
       } catch (e) {
-        if (msg) msg.textContent = (e?.message || "Auth failed") + " — try Guest below.";
+        const m = formatAuthError(e);
+        if (msg) msg.textContent = m;
       }
     });
 
@@ -437,11 +593,16 @@
         const fb = await loadFirebaseAuth();
         if (!fb) { openFirebaseSetupSheet("Add Firebase config to link Google, or continue in Guest mode."); return; }
         const provider = new fb.GoogleAuthProvider();
-        if (fb.auth.currentUser?.isAnonymous && fb.linkWithPopup) await fb.linkWithPopup(fb.auth.currentUser, provider);
-        else await fb.signInWithPopup(fb.auth, provider);
+        provider.setCustomParameters({ prompt: "select_account" });
+        if (fb.auth.currentUser?.isAnonymous && fb.linkWithPopup) {
+          const cred = await fb.linkWithPopup(fb.auth.currentUser, provider);
+          if (cred?.user) enterFirebaseUser(cred.user);
+        } else {
+          await doGoogleSignIn(null);
+        }
         toast("Google linked");
       } catch (e) {
-        toast(e?.message || "Link failed");
+        toast(formatAuthError(e));
       }
     });
 
@@ -554,8 +715,10 @@
     });
   });
 
+
   // ===== Extra Runtime Fixes (Keyboard, Status Sheet, Drag Cropper, Chevrons) =====
   window.addEventListener("DOMContentLoaded", () => {
+    // 1. Mobile keyboard viewport lock — stops chat header from scrolling away while typing
     const updateAppHeight = () => {
       const h = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
       document.documentElement.style.setProperty("--app-h", h + "px");
@@ -583,6 +746,7 @@
       });
     }
 
+    // 2. Fix Add Status sheet placeholder ("Name" -> "Write a status update...")
     const addStatusBtn = document.getElementById("btn-add-status");
     if (addStatusBtn) {
       addStatusBtn.addEventListener("click", () => {
@@ -593,6 +757,7 @@
       });
     }
 
+    // 3. Interactive Drag-to-Crop Avatar Preview (Edit Info)
     const photoInput = document.getElementById("edit-photo-file");
     const cCanvas = document.getElementById("crop-canvas");
     const cZoom = document.getElementById("crop-zoom");
@@ -651,6 +816,7 @@
       cCanvas.addEventListener("pointercancel", endDrag);
     }
 
+    // 4. Add subtle right chevron icons to Settings rows for polished tap affordance
     document.querySelectorAll("#view-settings .info-item").forEach((row) => {
       if (row.querySelector(".vc-chev")) return;
       const chev = document.createElement("span");
@@ -659,4 +825,5 @@
       row.appendChild(chev);
     });
   });
+
 })();
