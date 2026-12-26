@@ -189,27 +189,31 @@
       card.className = "dp-card";
       box.appendChild(card);
 
-      const render = () => {
-        const firstDay = new Date(viewYear, viewMonth, 1);
-        const startOffset = (firstDay.getDay() + 6) % 7;
-        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-
-        let yearOpts = "";
-        for (let y = now.getFullYear() + 2; y >= 1940; y--) {
-          yearOpts += `<option value="${y}"${y === viewYear ? " selected" : ""}>${y}</option>`;
-        }
-        let monthOpts = "";
-        MONTHS.forEach((m, i) => {
-          monthOpts += `<option value="${i}"${i === viewMonth ? " selected" : ""}>${m}</option>`;
-        });
-
-        let gridHtml = "";
-        for (let i = 0; i < startOffset; i++) gridHtml += `<button type="button" class="dp-day empty" disabled></button>`;
-        for (let d = 1; d <= daysInMonth; d++) {
-          const isToday = d === now.getDate() && viewMonth === now.getMonth() && viewYear === now.getFullYear();
-          const isSel = selected && d === selected.getDate() && viewMonth === selected.getMonth() && viewYear === selected.getFullYear();
-          const cls = "dp-day" + (isSel ? " selected" : isToday ? " today" : "");
-          gridHtml += `<button type="button" class="${cls}" data-d="${d}">${d}</button>`;
+      let pickerMode = "days";
+      const renderPicker = () => {
+        const fDay = new Date(viewYear, viewMonth, 1).getDay();
+        const sOff = (fDay + 6) % 7;
+        const dInM = new Date(viewYear, viewMonth + 1, 0).getDate();
+        let bodyHtml = "";
+        if (pickerMode === "months") {
+          bodyHtml = `<div class="dp-pop-grid">${MONTHS.map((m, i) =>
+            `<button type="button" class="dp-pop-item${i === viewMonth ? " selected" : ""}" data-m="${i}">${m.slice(0, 3)}</button>`
+          ).join("")}</div>`;
+        } else if (pickerMode === "years") {
+          let yrs = "";
+          for (let y = now.getFullYear() + 2; y >= 1940; y--) {
+            yrs += `<button type="button" class="dp-pop-item${y === viewYear ? " selected" : ""}" data-y="${y}">${y}</button>`;
+          }
+          bodyHtml = `<div class="dp-pop-grid dp-pop-scroll">${yrs}</div>`;
+        } else {
+          let gHtml = "";
+          for (let i = 0; i < sOff; i++) gHtml += `<button type="button" class="dp-day empty" disabled></button>`;
+          for (let d = 1; d <= dInM; d++) {
+            const isToday = d === now.getDate() && viewMonth === now.getMonth() && viewYear === now.getFullYear();
+            const isSel = selected && d === selected.getDate() && viewMonth === selected.getMonth() && viewYear === selected.getFullYear();
+            gHtml += `<button type="button" class="dp-day${isSel ? " selected" : isToday ? " today" : ""}" data-d="${d}">${d}</button>`;
+          }
+          bodyHtml = `<div class="dp-weekdays"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="dp-grid">${gHtml}</div>`;
         }
 
         card.innerHTML = `
@@ -218,15 +222,14 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <div class="dp-years" style="flex:1;justify-content:center;padding:0 6px;">
-              <select class="dp-select" id="dp-month">${monthOpts}</select>
-              <select class="dp-select" id="dp-year" style="max-width:84px;">${yearOpts}</select>
+              <button type="button" class="dp-pill-btn${pickerMode === "months" ? " active" : ""}" id="dp-month-btn">${MONTHS[viewMonth]}</button>
+              <button type="button" class="dp-pill-btn${pickerMode === "years" ? " active" : ""}" id="dp-year-btn">${viewYear}</button>
             </div>
             <button type="button" class="icon-xs" id="dp-next" aria-label="Next month">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
           </div>
-          <div class="dp-weekdays"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
-          <div class="dp-grid">${gridHtml}</div>
+          ${bodyHtml}
           <div class="dp-actions">
             <button type="button" class="btn btn-soft flex-1" id="dp-clear">Clear</button>
             <button type="button" class="btn btn-soft flex-1" id="dp-cancel">Cancel</button>
@@ -235,22 +238,27 @@
         `;
 
         card.querySelector("#dp-prev").onclick = () => {
+          pickerMode = "days";
           viewMonth -= 1;
           if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
-          render();
+          renderPicker();
         };
         card.querySelector("#dp-next").onclick = () => {
+          pickerMode = "days";
           viewMonth += 1;
           if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
-          render();
+          renderPicker();
         };
-        card.querySelector("#dp-month").onchange = (e) => { viewMonth = Number(e.target.value); render(); };
-        card.querySelector("#dp-year").onchange = (e) => { viewYear = Number(e.target.value); render(); };
+        card.querySelector("#dp-month-btn").onclick = () => { pickerMode = pickerMode === "months" ? "days" : "months"; renderPicker(); };
+        card.querySelector("#dp-year-btn").onclick = () => { pickerMode = pickerMode === "years" ? "days" : "years"; renderPicker(); };
+        card.querySelectorAll(".dp-pop-item[data-m]").forEach((b) => {
+          b.onclick = () => { viewMonth = Number(b.dataset.m); pickerMode = "days"; renderPicker(); };
+        });
+        card.querySelectorAll(".dp-pop-item[data-y]").forEach((b) => {
+          b.onclick = () => { viewYear = Number(b.dataset.y); pickerMode = "days"; renderPicker(); };
+        });
         card.querySelectorAll(".dp-day[data-d]").forEach((btn) => {
-          btn.onclick = () => {
-            selected = new Date(viewYear, viewMonth, Number(btn.dataset.d));
-            render();
-          };
+          btn.onclick = () => { selected = new Date(viewYear, viewMonth, Number(btn.dataset.d)); renderPicker(); };
         });
         card.querySelector("#dp-clear").onclick = () => {
           inputEl.value = "";
@@ -268,7 +276,7 @@
           close();
         };
       };
-      render();
+      renderPicker();
     });
   }
 
@@ -543,6 +551,112 @@
         document.getElementById(id)?.classList.remove("active", "muted-state");
       });
       setLocalFallback("");
+    });
+  });
+
+  // ===== Extra Runtime Fixes (Keyboard, Status Sheet, Drag Cropper, Chevrons) =====
+  window.addEventListener("DOMContentLoaded", () => {
+    const updateAppHeight = () => {
+      const h = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+      document.documentElement.style.setProperty("--app-h", h + "px");
+      const msgFeed = document.getElementById("messages");
+      if (msgFeed && document.activeElement?.id === "msg-input") {
+        requestAnimationFrame(() => { msgFeed.scrollTop = msgFeed.scrollHeight; });
+      }
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", updateAppHeight);
+      window.visualViewport.addEventListener("scroll", () => { window.scrollTo(0, 0); updateAppHeight(); });
+    }
+    window.addEventListener("resize", updateAppHeight);
+    updateAppHeight();
+
+    const msgInput = document.getElementById("msg-input");
+    if (msgInput) {
+      msgInput.addEventListener("focus", () => {
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          updateAppHeight();
+          const msgFeed = document.getElementById("messages");
+          if (msgFeed) msgFeed.scrollTop = msgFeed.scrollHeight;
+        }, 120);
+      });
+    }
+
+    const addStatusBtn = document.getElementById("btn-add-status");
+    if (addStatusBtn) {
+      addStatusBtn.addEventListener("click", () => {
+        setTimeout(() => {
+          const inp = document.getElementById("s_in");
+          if (inp) inp.placeholder = "Write a status update...";
+        }, 20);
+      });
+    }
+
+    const photoInput = document.getElementById("edit-photo-file");
+    const cCanvas = document.getElementById("crop-canvas");
+    const cZoom = document.getElementById("crop-zoom");
+    const avInner = document.getElementById("edit-av-inner");
+    let cropImg = null;
+    let panX = 0, panY = 0, dragging = false, startX = 0, startY = 0;
+
+    function redrawInteractiveCrop() {
+      if (!cropImg || !cCanvas) return;
+      const ctx = cCanvas.getContext("2d");
+      const w = cCanvas.width, h = cCanvas.height;
+      const z = parseFloat(cZoom?.value || "1");
+      const baseScale = Math.max(w / cropImg.width, h / cropImg.height);
+      const scale = baseScale * z;
+      const drawW = cropImg.width * scale;
+      const drawH = cropImg.height * scale;
+      const maxX = Math.max(0, (drawW - w) / 2);
+      const maxY = Math.max(0, (drawH - h) / 2);
+      panX = Math.max(-maxX, Math.min(maxX, panX));
+      panY = Math.max(-maxY, Math.min(maxY, panY));
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(cropImg, (w - drawW) / 2 + panX, (h - drawH) / 2 + panY, drawW, drawH);
+      if (avInner) {
+        try {
+          const dataUrl = cCanvas.toDataURL("image/jpeg", 0.88);
+          avInner.innerHTML = `<img src="${dataUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`;
+          if (typeof window.croppedAvatar !== "undefined") window.croppedAvatar = dataUrl;
+        } catch (_) {}
+      }
+    }
+
+    if (photoInput && cCanvas) {
+      photoInput.addEventListener("change", () => {
+        const f = photoInput.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const im = new Image();
+          im.onload = () => {
+            cropImg = im;
+            panX = 0; panY = 0;
+            if (cZoom) cZoom.value = "1";
+            redrawInteractiveCrop();
+          };
+          im.src = reader.result;
+        };
+        reader.readAsDataURL(f);
+      });
+      cZoom?.addEventListener("input", redrawInteractiveCrop);
+      const startDrag = (x, y) => { dragging = true; startX = x - panX; startY = y - panY; };
+      const moveDrag = (x, y) => { if (!dragging) return; panX = x - startX; panY = y - startY; redrawInteractiveCrop(); };
+      const endDrag = () => { dragging = false; };
+      cCanvas.addEventListener("pointerdown", (e) => { startDrag(e.clientX, e.clientY); cCanvas.setPointerCapture?.(e.pointerId); });
+      cCanvas.addEventListener("pointermove", (e) => moveDrag(e.clientX, e.clientY));
+      cCanvas.addEventListener("pointerup", endDrag);
+      cCanvas.addEventListener("pointercancel", endDrag);
+    }
+
+    document.querySelectorAll("#view-settings .info-item").forEach((row) => {
+      if (row.querySelector(".vc-chev")) return;
+      const chev = document.createElement("span");
+      chev.className = "vc-chev";
+      chev.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>`;
+      row.appendChild(chev);
     });
   });
 })();
