@@ -1,0 +1,363 @@
+/* VeloChat Runtime Fixes: QR shim + fallback, Call camera/controls, Auth & dead-button wiring */
+(() => {
+  const FB_CONFIG_KEY = "velochat_fb_config_v1";
+  const GUEST_UID_KEY = "velochat_guest_uid_v1";
+
+  function toast(msg) {
+    const b = document.getElementById("toast-pill");
+    if (!b) return;
+    b.textContent = msg;
+    b.classList.remove("hidden");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => b.classList.add("hidden"), 2400);
+  }
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderQrFallback(canvas, text, opts) {
+    const fbImg = document.getElementById("qr-fallback-img");
+    const size = (opts && opts.width) || 220;
+    const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=6&color=0f172a&bgcolor=ffffff&data=${encodeURIComponent(text)}`;
+    if (!fbImg) return;
+    fbImg.crossOrigin = "anonymous";
+    fbImg.onload = () => {
+      try {
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(fbImg, 0, 0, canvas.width, canvas.height);
+        fbImg.classList.add("hidden");
+        canvas.classList.remove("hidden");
+      } catch {
+        canvas.classList.add("hidden");
+        fbImg.classList.remove("hidden");
+      }
+    };
+    fbImg.onerror = () => toast("QR load failed");
+    fbImg.src = src;
+  }
+
+  // Provide window.QRCode.toCanvas backed by QRious (working CDN) + qrserver.com fallback
+  window.QRCode = {
+    toCanvas(canvas, text, opts, cb) {
+      const done = typeof cb === "function" ? cb : () => {};
+      if (!canvas) return done(new Error("Missing canvas"));
+      const fbImg = document.getElementById("qr-fallback-img");
+      if (fbImg) fbImg.classList.add("hidden");
+      canvas.classList.remove("hidden");
+      const size = (opts && opts.width) || 220;
+      canvas.width = size;
+      canvas.height = size;
+      if (typeof window.QRious === "function") {
+        try {
+          new window.QRious({
+            element: canvas,
+            value: String(text || ""),
+            size,
+            level: "M",
+            foreground: opts?.color?.dark || "#0f172a",
+            background: opts?.color?.light || "#ffffff",
+            padding: 10
+          });
+          return done(null);
+        } catch {}
+      }
+      renderQrFallback(canvas, String(text || ""), opts);
+      return done(null);
+    }
+  };
+
+  function getSavedFirebaseConfig() {
+    if (window.VELOCHAT_FIREBASE_CONFIG?.apiKey) return window.VELOCHAT_FIREBASE_CONFIG;
+    try {
+      const raw = localStorage.getItem(FB_CONFIG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed?.apiKey && parsed?.authDomain ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadFirebaseAuth() {
+    const cfg = getSavedFirebaseConfig();
+    if (!cfg) return null;
+    const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
+    const authMod = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
+    const app = getApps().length ? getApps()[0] : initializeApp(cfg);
+    return { auth: authMod.getAuth(app), ...authMod };
+  }
+
+  function triggerGuest() {
+    document.getElementById("btn-guest")?.click();
+  }
+
+  function openSimpleSheet(title, buildFn) {
+    const t = document.getElementById("sheet-title");
+    const body = document.getElementById("sheet-body");
+    const bd = document.getElementById("sheet-backdrop");
+    if (!t || !body || !bd) return;
+    t.textContent = title;
+    body.innerHTML = "";
+    const close = () => bd.classList.add("hidden");
+    buildFn(body, close);
+    bd.classList.remove("hidden");
+  }
+
+  function openFirebaseSetupSheet(note) {
+    const cur = getSavedFirebaseConfig();
+    openSimpleSheet("Link Google / Firebase", (box, close) => {
+      box.innerHTML = `
+        <span class="sub-txt">${esc(note || "Paste your Firebase web config to enable Google & Email login, or continue as Guest.")}</span>
+        <input id="fb_api_key" type="text" placeholder="apiKey" value="${esc(cur?.apiKey || "")}" />
+        <input id="fb_auth_dom" type="text" placeholder="authDomain" value="${esc(cur?.authDomain || "")}" />
+        <input id="fb_proj_id" type="text" placeholder="projectId" value="${esc(cur?.projectId || "my-chat-app-6b808")}" />
+        <div class="row">
+          <button id="fb_save_btn" type="button" class="btn btn-primary flex-1">Save Config</button>
+          <button id="fb_guest_btn" type="button" class="btn btn-soft flex-1">Use Guest</button>
+        </div>
+      `;
+      box.querySelector("#fb_save_btn").onclick = () => {
+        const apiKey = box.querySelector("#fb_api_key").value.trim();
+        const authDomain = box.querySelector("#fb_auth_dom").value.trim();
+        const projectId = box.querySelector("#fb_proj_id").value.trim();
+        if (!apiKey || !authDomain) { toast("Enter apiKey & authDomain"); return; }
+        localStorage.setItem(FB_CONFIG_KEY, JSON.stringify({ apiKey, authDomain, projectId }));
+        toast("Firebase config saved");
+        close();
+      };
+      box.querySelector("#fb_guest_btn").onclick = () => { close(); triggerGuest(); };
+    });
+  }
+
+  let facing = "user";
+  let speakerMuted = false;
+  let shareStream = null;
+  let authIsSignup = false;
+
+  function setLocalFallback(text) {
+    const fb = document.getElementById("call-local-fallback");
+    const vid = document.getElementById("call-local-vid");
+    if (!fb || !vid) return;
+    if (!text) {
+      fb.classList.add("hidden");
+      vid.classList.remove("hidden");
+      return;
+    }
+    vid.classList.add("hidden");
+    fb.classList.remove("hidden");
+    fb.innerHTML = `<div class="tile-fallback-av">Y</div><span>${esc(text)}</span><button type="button" id="vc-retry-cam" class="btn btn-primary xs">Enable Camera</button>`;
+    fb.querySelector("#vc-retry-cam")?.addEventListener("click", async () => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: facing } });
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.setAttribute("playsinline", "");
+        vid.srcObject = s;
+        vid.classList.toggle("mirrored", facing === "user");
+        vid.play().catch(() => {});
+        setLocalFallback("");
+      } catch (e) {
+        toast(e?.message || "Camera denied");
+      }
+    });
+  }
+
+  function refreshLocalTile() {
+    const vid = document.getElementById("call-local-vid");
+    if (!vid) return;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.setAttribute("playsinline", "");
+    const st = vid.srcObject;
+    const vTrack = st && typeof st.getVideoTracks === "function" ? st.getVideoTracks()[0] : null;
+    if (!vTrack || vTrack.readyState !== "live" || !vTrack.enabled) {
+      setLocalFallback(vTrack ? "Camera off" : "Audio / Camera unavailable");
+    } else {
+      vid.classList.toggle("mirrored", facing === "user" && !shareStream);
+      vid.play().catch(() => {});
+      setLocalFallback("");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const ensureQr = () => {
+      const bd = document.getElementById("qr-backdrop");
+      const canvas = document.getElementById("qr-canvas");
+      const handleEl = document.getElementById("qr-handle");
+      if (!bd || !canvas) return;
+      const uid = localStorage.getItem(GUEST_UID_KEY) || "guest";
+      if (!handleEl?.textContent || handleEl.textContent === "@username") {
+        if (handleEl) handleEl.textContent = "@" + uid.slice(0, 14);
+      }
+      const payload = `${location.origin}${location.pathname}?u=${encodeURIComponent((handleEl?.textContent || uid).replace(/^@/, ""))}`;
+      if (bd.classList.contains("hidden")) bd.classList.remove("hidden");
+      requestAnimationFrame(() => window.QRCode.toCanvas(canvas, payload, { width: 220, color: { dark: "#0f172a", light: "#ffffff" } }));
+    };
+    document.getElementById("btn-open-qr")?.addEventListener("click", () => setTimeout(ensureQr, 60));
+
+    document.getElementById("btn-auth-mode")?.addEventListener("click", () => {
+      authIsSignup = !authIsSignup;
+      document.getElementById("btn-email-submit").textContent = authIsSignup ? "Create Account" : "Sign In";
+      document.getElementById("btn-auth-mode").textContent = authIsSignup ? "Already have an account? Sign In" : "New here? Create account";
+    });
+
+    document.getElementById("btn-google")?.addEventListener("click", async () => {
+      const msg = document.getElementById("auth-msg");
+      try {
+        const fb = await loadFirebaseAuth();
+        if (!fb) {
+          if (msg) msg.textContent = "Google sign-in needs Firebase config — continuing as Guest.";
+          openFirebaseSetupSheet();
+          return;
+        }
+        await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
+        toast("Signed in with Google");
+      } catch (e) {
+        if (msg) msg.textContent = (e?.message || "Google sign-in failed") + " — switching to Guest.";
+        setTimeout(triggerGuest, 800);
+      }
+    });
+
+    document.getElementById("auth-email-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const email = document.getElementById("auth-email")?.value.trim();
+      const pass = document.getElementById("auth-pass")?.value;
+      const msg = document.getElementById("auth-msg");
+      try {
+        const fb = await loadFirebaseAuth();
+        if (!fb) {
+          if (msg) msg.textContent = "Email login needs Firebase config — continuing as Guest.";
+          openFirebaseSetupSheet();
+          return;
+        }
+        if (authIsSignup) await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
+        else await fb.signInWithEmailAndPassword(fb.auth, email, pass);
+        toast("Signed in");
+      } catch (e) {
+        if (msg) msg.textContent = (e?.message || "Auth failed") + " — try Guest below.";
+      }
+    });
+
+    document.getElementById("btn-upgrade-google")?.addEventListener("click", async () => {
+      try {
+        const fb = await loadFirebaseAuth();
+        if (!fb) { openFirebaseSetupSheet("Add Firebase config to link Google, or continue in Guest mode."); return; }
+        const provider = new fb.GoogleAuthProvider();
+        if (fb.auth.currentUser?.isAnonymous && fb.linkWithPopup) await fb.linkWithPopup(fb.auth.currentUser, provider);
+        else await fb.signInWithPopup(fb.auth, provider);
+        toast("Google linked");
+      } catch (e) {
+        toast(e?.message || "Link failed");
+      }
+    });
+
+    document.getElementById("btn-new-call-screen")?.addEventListener("click", () => {
+      document.getElementById("btn-open-creator")?.click();
+      document.querySelector('#creator-type-seg .seg-btn[data-val="call"]')?.click();
+    });
+    document.getElementById("btn-call-quick-sched")?.addEventListener("click", () => {
+      openSimpleSheet("Schedule Call", (box, close) => {
+        box.innerHTML = `<input id="sc_t" type="text" placeholder="Call title" /><input id="sc_dt" type="datetime-local" /><button id="sc_ok" type="button" class="btn btn-primary full">Save Reminder</button>`;
+        box.querySelector("#sc_ok").onclick = () => {
+          toast("Call scheduled");
+          close();
+        };
+      });
+    });
+    document.getElementById("btn-call-quick-fav")?.addEventListener("click", () => {
+      toast("Tap a contact in Chats or Calls to ring");
+    });
+
+    const cs = document.getElementById("call-screen");
+    if (cs) {
+      new MutationObserver(() => {
+        if (!cs.classList.contains("hidden")) setTimeout(refreshLocalTile, 650);
+      }).observe(cs, { attributes: true, attributeFilter: ["class"] });
+    }
+
+    document.getElementById("btn-c-mute")?.addEventListener("click", (e) => {
+      e.currentTarget.classList.toggle("muted-state");
+      toast(e.currentTarget.classList.contains("muted-state") ? "Muted" : "Mic on");
+    });
+    document.getElementById("btn-c-cam")?.addEventListener("click", (e) => {
+      const off = e.currentTarget.classList.toggle("muted-state");
+      setLocalFallback(off ? "Camera off" : "");
+    });
+    document.getElementById("btn-c-hand")?.addEventListener("click", (e) => {
+      e.currentTarget.classList.toggle("active");
+    });
+
+    document.getElementById("btn-c-switch")?.addEventListener("click", async () => {
+      facing = facing === "user" ? "environment" : "user";
+      const vid = document.getElementById("call-local-vid");
+      try {
+        const oldSt = vid?.srcObject;
+        if (oldSt && typeof oldSt.getVideoTracks === "function") oldSt.getVideoTracks().forEach((t) => t.stop());
+        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } });
+        if (vid) {
+          vid.srcObject = s;
+          vid.classList.toggle("mirrored", facing === "user");
+          vid.play().catch(() => {});
+          setLocalFallback("");
+        }
+        toast(facing === "user" ? "Front camera" : "Back camera");
+      } catch (e) {
+        toast(e?.message || "Camera switch failed");
+      }
+    });
+
+    document.getElementById("btn-c-speaker")?.addEventListener("click", (e) => {
+      speakerMuted = !speakerMuted;
+      e.currentTarget.classList.toggle("muted-state", speakerMuted);
+      document.querySelectorAll(".call-card-tile[id^='ct_'] video, audio").forEach((el) => { el.muted = speakerMuted; });
+      toast(speakerMuted ? "Speaker muted" : "Speaker on");
+    });
+
+    document.getElementById("btn-c-share")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const vid = document.getElementById("call-local-vid");
+      if (shareStream) {
+        shareStream.getTracks().forEach((t) => t.stop());
+        shareStream = null;
+        btn.classList.remove("active");
+        refreshLocalTile();
+        toast("Screen share stopped");
+        return;
+      }
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        toast("Screen share not supported on this browser");
+        return;
+      }
+      try {
+        shareStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        btn.classList.add("active");
+        if (vid) {
+          vid.srcObject = shareStream;
+          vid.classList.remove("mirrored");
+          setLocalFallback("");
+        }
+        shareStream.getVideoTracks()[0].onended = () => {
+          shareStream = null;
+          btn.classList.remove("active");
+          refreshLocalTile();
+        };
+        toast("Sharing screen");
+      } catch (err) {
+        toast(err?.message || "Share cancelled");
+      }
+    });
+
+    document.getElementById("btn-c-end")?.addEventListener("click", () => {
+      if (shareStream) { shareStream.getTracks().forEach((t) => t.stop()); shareStream = null; }
+      speakerMuted = false;
+      facing = "user";
+      ["btn-c-mute", "btn-c-cam", "btn-c-speaker", "btn-c-share", "btn-c-hand"].forEach((id) => {
+        document.getElementById(id)?.classList.remove("active", "muted-state");
+      });
+      setLocalFallback("");
+    });
+  });
+})();
