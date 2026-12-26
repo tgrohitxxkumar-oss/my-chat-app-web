@@ -676,3 +676,181 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 10px 24px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
+
+
+/* =====================================================================
+   True Frosted Glass UI + Smooth Spring Animations + Bug Fixes
+   ===================================================================== */
+:root {
+  --app-h: 100dvh;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html, body {
+  height: var(--app-h) !important;
+  max-height: var(--app-h) !important;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+.shell {
+  height: var(--app-h) !important;
+  max-height: var(--app-h) !important;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Visible Ambient Glow Orbs behind glass so backdrop-filter genuinely blurs color */
+body::before, body::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 50%;
+  filter: blur(68px);
+  opacity: 0.62;
+}
+body::before {
+  width: 280px; height: 280px;
+  top: -70px; left: -60px;
+  background: radial-gradient(circle, #60a5fa 0%, rgba(96, 165, 250, 0) 70%);
+}
+body::after {
+  width: 300px; height: 300px;
+  bottom: -80px; right: -70px;
+  background: radial-gradient(circle, #818cf8 0%, rgba(129, 140, 248, 0) 70%);
+}
+.shell, .auth-wrap { position: relative; z-index: 1; }
+
+/* True Frosted Glass Surfaces */
+.glass-header, .glass-nav, .glass-bar, .glass-sheet, .glass-menu, .group-card, .chat-row, .tile-btn {
+  background: rgba(255, 255, 255, 0.62) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 10px 30px rgba(30, 64, 175, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+/* Crisp Settings rows inside frosted card */
+#view-settings .info-item {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  border-radius: 16px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-spring), background 160ms ease;
+}
+#view-settings .info-item:active {
+  transform: scale(0.975);
+  background: rgba(255, 255, 255, 0.85);
+}
+.vc-chev {
+  margin-left: auto;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.7;
+}
+
+/* Fix online green dot clipping on .avatar */
+.avatar { overflow: visible !important; }
+.avatar img { border-radius: inherit; overflow: hidden; }
+.sdot {
+  right: -2px !important;
+  bottom: -2px !important;
+  width: 12px !important;
+  height: 12px !important;
+  border: 2.5px solid #ffffff !important;
+  z-index: 2;
+}
+
+/* Smooth Avatar Cropper framing */
+.crop-panel {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 22px;
+  padding: 14px;
+  box-shadow: 0 10px 26px rgba(30, 64, 175, 0.08);
+  touch-action: none;
+}
+.crop-circle {
+  width: 180px !important;
+  height: 180px !important;
+  border-radius: 50%;
+  border: 3px solid #2563eb;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.22);
+  cursor: grab;
+  touch-action: none;
+}
+.crop-circle:active { cursor: grabbing; }
+
+/* Custom Glass Month / Year Pill Picker (Replaces native Android dropdown) */
+.dp-pill-btn {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.16);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-spring), background 160ms ease;
+}
+.dp-pill-btn:active { transform: scale(0.95); }
+.dp-pill-btn.active {
+  background: var(--accent-grad);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+.dp-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 6px 2px;
+}
+.dp-pop-scroll { max-height: 220px; overflow-y: auto; }
+.dp-pop-item {
+  height: 40px;
+  border-radius: 14px;
+  border: 1px solid rgba(37, 99, 235, 0.10);
+  background: rgba(237, 243, 253, 0.85);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-spring), background 150ms ease;
+}
+.dp-pop-item:active { transform: scale(0.95); }
+.dp-pop-item.selected {
+  background: var(--accent-grad);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+/* Smooth Spring Animations */
+@keyframes vcSlideUp {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes vcMsgPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes vcSheetIn {
+  from { opacity: 0; transform: translateY(34px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.screen-view { animation: vcSlideUp 280ms var(--ease-spring) !important; }
+.msg-card { animation: vcMsgPop 240ms var(--ease-spring); }
+.glass-sheet { animation: vcSheetIn 300ms var(--ease-spring) !important; }
+.glass-menu { animation: vcSlideUp 200ms var(--ease-spring) !important; }
+.chat-row, .btn, .bnav, .tile-btn, .icon-btn, .fab {
+  transition: transform 160ms var(--ease-spring), box-shadow 180ms ease, background 180ms ease !important;
+}
+.chat-row:active, .btn:active, .bnav:active, .tile-btn:active {
+  transform: scale(0.965) !important;
+}
