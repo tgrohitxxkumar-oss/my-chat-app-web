@@ -1,23 +1,27 @@
 :root {
-  --bg: #eef4fb;
-  --bg-grad: linear-gradient(180deg, #e7f0fc 0%, #f4f7fc 48%, #e9effa 100%);
-  --card: #ffffff;
-  --glass: rgba(255, 255, 255, 0.92);
-  --soft: #edf2fa;
-  --line: rgba(37, 99, 235, 0.12);
+  --bg: #edf3ff;
+  --bg-grad:
+    radial-gradient(circle at 12% 8%, rgba(147, 197, 253, 0.42) 0%, rgba(237, 243, 255, 0) 44%),
+    radial-gradient(circle at 88% 18%, rgba(165, 180, 252, 0.30) 0%, rgba(237, 243, 255, 0) 42%),
+    linear-gradient(170deg, #e7f0ff 0%, #f4f8ff 48%, #e6eeff 100%);
+  --card: rgba(255, 255, 255, 0.94);
+  --glass: rgba(255, 255, 255, 0.86);
+  --soft: #edf3fd;
+  --line: rgba(37, 99, 235, 0.11);
   --ink: #0f172a;
   --muted: #64748b;
   --accent: #2563eb;
-  --accent-grad: linear-gradient(135deg, #2d6df6 0%, #1d4ed8 100%);
-  --hero-grad: linear-gradient(155deg, #4b83f7 0%, #2b59c3 62%, #1e3a8a 100%);
-  --accent-soft: #e0ecff;
+  --accent-grad: linear-gradient(180deg, #4b86ff 0%, #2563eb 100%);
+  --hero-grad: linear-gradient(148deg, #4f88f8 0%, #2d5fd3 54%, #1d3c94 100%);
+  --accent-soft: #e2edff;
   --danger: #dc2626;
-  --ok: #16a34a;
-  --ok-soft: #dcfce7;
+  --ok: #059669;
+  --ok-soft: #d1fae5;
   --warn-soft: #ffedd5;
   --warn: #c2410c;
-  --shadow-card: 0 4px 12px rgba(30, 58, 138, 0.05);
-  --shadow-hero: 0 8px 20px rgba(37, 99, 235, 0.18);
+  --shadow-card: 0 10px 28px rgba(30, 64, 175, 0.065), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-hero: 0 18px 36px rgba(29, 60, 148, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --shadow-pill: 0 6px 16px rgba(37, 99, 235, 0.28);
 }
 
 * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -415,3 +419,260 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37, 99, 23
   background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; outline: none;
 }
 .dp-actions { display: flex; gap: 8px; }
+
+
+/* =====================================================================
+   NeverNap (oneofthebestuiux.pdf) Airy Glass & Royal-Blue UI Polish
+   ===================================================================== */
+html, body {
+  background: var(--bg-grad);
+  background-attachment: fixed;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell { background: transparent; }
+
+/* Frosted Top Chrome */
+.glass-header {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.10);
+  box-shadow: 0 4px 18px rgba(30, 64, 175, 0.045);
+}
+
+/* Primary Pill Buttons */
+.btn {
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+  transition: transform 120ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+.btn-primary {
+  background: var(--accent-grad);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+.btn-soft {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  border: 1px solid rgba(37, 99, 235, 0.12);
+  box-shadow: 0 3px 10px rgba(30, 64, 175, 0.05);
+}
+.btn-outline {
+  background: rgba(255, 255, 255, 0.84);
+  color: var(--accent);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+/* Circular Crisp Icon Buttons */
+.icon-btn, .icon-xs {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(37, 99, 235, 0.11);
+  border-radius: 50%;
+  box-shadow: 0 4px 12px rgba(30, 64, 175, 0.06);
+}
+.icon-btn:active, .icon-xs:active { transform: scale(0.94); }
+
+/* Floating Hero Royal-Blue Cards (NeverNap top card feel) */
+.auth-card, .search-strip, .profile-hero-card {
+  background: var(--hero-grad);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: var(--shadow-hero);
+  position: relative;
+  overflow: hidden;
+}
+.auth-card::before, .search-strip::before, .profile-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: -45% -18% auto auto;
+  width: 190px;
+  height: 190px;
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.34), rgba(147, 197, 253, 0) 70%);
+  pointer-events: none;
+}
+.auth-card input, .search-strip input {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  padding: 10px 15px;
+}
+.auth-card input::placeholder, .search-strip input::placeholder { color: rgba(255, 255, 255, 0.80); }
+.search-strip { margin: 9px 12px 5px; padding: 12px; gap: 8px; }
+.folder-bar {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 3px;
+}
+.fchip {
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: rgba(255, 255, 255, 0.90);
+}
+.fchip.active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+.archive-pill {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  color: #ffffff;
+  padding: 7px 13px;
+}
+.count-chip {
+  background: #ffffff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+/* Crisp White Glass Cards + Inner Mini Info Tiles */
+.group-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(37, 99, 235, 0.10);
+  border-radius: 22px;
+  padding: 12px 13px;
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+}
+.info-item {
+  background: #edf3fd;
+  border: 1px solid rgba(37, 99, 235, 0.09);
+  border-radius: 15px;
+  padding: 7px 10px;
+}
+
+/* Segmented Controls */
+.seg-control {
+  background: rgba(237, 243, 253, 0.95);
+  border: 1px solid rgba(37, 99, 235, 0.10);
+  border-radius: 999px;
+  padding: 4px;
+}
+.seg-btn { border-radius: 999px; }
+.seg-btn.active {
+  background: var(--accent-grad);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+/* Chat List Rows as Floating White Cards */
+.scroll-body { padding: 8px 12px calc(82px + env(safe-area-inset-bottom)); gap: 7px; }
+.chat-row {
+  background: rgba(255, 255, 255, 0.93);
+  border: 1px solid rgba(37, 99, 235, 0.09);
+  border-radius: 20px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow-card);
+  transition: transform 110ms ease, box-shadow 140ms ease;
+}
+.chat-row:active { transform: scale(0.985); }
+.avatar { border-radius: 15px; }
+
+/* Emerald Online Dot (only when .on) & Unread Pill */
+.sdot.on {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+.unread-badge {
+  background: var(--accent-grad);
+  color: #ffffff;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.30);
+}
+
+/* Message Bubbles — Airy Soft White & Royal Blue */
+.feed-body { padding: 10px 12px; gap: 7px; }
+.msg-card {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(37, 99, 235, 0.10);
+  border-radius: 20px 20px 20px 8px;
+  box-shadow: 0 6px 16px rgba(30, 64, 175, 0.055);
+}
+.msg-card.mine {
+  background: var(--hero-grad);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px 20px 8px 20px;
+  box-shadow: 0 8px 20px rgba(29, 60, 148, 0.22);
+}
+.msg-card.mine .m-meta { color: rgba(255, 255, 255, 0.80); }
+.msg-card.mine .rx-pill {
+  background: rgba(255, 255, 255, 0.20);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+/* Composer Bar & Send Button */
+.glass-bar {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-top: 1px solid rgba(37, 99, 235, 0.10);
+  box-shadow: 0 -6px 20px rgba(30, 64, 175, 0.05);
+}
+.glass-bar input {
+  border-radius: 999px;
+  background: #edf3fd;
+  border: 1px solid rgba(37, 99, 235, 0.12);
+  padding: 10px 15px;
+}
+.circle-send {
+  background: var(--accent-grad);
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* Floating Pill Bottom Nav */
+.glass-nav {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(37, 99, 235, 0.11);
+  border-radius: 26px;
+  box-shadow: 0 10px 28px rgba(30, 64, 175, 0.12);
+}
+.bnav { border-radius: 20px; }
+.bnav.active {
+  background: var(--accent-grad);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+}
+
+/* Quick Action Tiles (Calls Tab) */
+.tile-btn {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(37, 99, 235, 0.11);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Bottom Sheets & Dropdown Popovers */
+.glass-sheet {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-top: 1px solid rgba(255, 255, 255, 0.85);
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  box-shadow: 0 -14px 40px rgba(30, 64, 175, 0.14);
+}
+.glass-menu {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(37, 99, 235, 0.12);
+  border-radius: 20px;
+  box-shadow: 0 14px 36px rgba(30, 64, 175, 0.15);
+}
+
+/* Floating Action Button */
+.fab {
+  background: var(--accent-grad);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
