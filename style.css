@@ -723,7 +723,7 @@ body::after {
 .shell, .auth-wrap { position: relative; z-index: 1; }
 
 /* True Frosted Glass Surfaces */
-.glass-header, .glass-nav, .glass-bar, .glass-sheet, .glass-menu, .group-card, .chat-row, .tile-btn {
+.glass-header, .glass-nav, .glass-bar, .glass-menu, .group-card, .chat-row, .tile-btn {
   background: rgba(255, 255, 255, 0.62) !important;
   backdrop-filter: blur(22px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
@@ -853,4 +853,34 @@ body::after {
 }
 .chat-row:active, .btn:active, .bnav:active, .tile-btn:active {
   transform: scale(0.965) !important;
+}
+
+
+/* QR Full-Screen Sheet Transparency & Centering Fix */
+#qr-backdrop .glass-sheet {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+#qr-backdrop .qr-light-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 auto !important;
+}
+#qr-backdrop .qr-box-wrap {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 auto !important;
+}
+#qr-backdrop #qr-canvas, #qr-backdrop #qr-fallback-img {
+  margin: 0 auto !important;
+}
+#qr-backdrop #qr-handle {
+  width: 100%;
+  text-align: center !important;
 }
