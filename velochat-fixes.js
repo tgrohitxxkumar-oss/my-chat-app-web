@@ -1,7 +1,8 @@
-/* VeloChat Runtime Fixes: QR shim + fallback, Custom Glass Date Picker, Call camera/controls, Auth & dead-button wiring */
+/* VeloChat Runtime Fixes: QR full-screen card + shim/fallback, Custom Glass Date Picker, Call camera/controls, Auth & dead-button wiring */
 (() => {
   const FB_CONFIG_KEY = "velochat_fb_config_v1";
   const GUEST_UID_KEY = "velochat_guest_uid_v1";
+  const QR_THEME_KEY = "velochat_qr_theme_v1";
 
   function toast(msg) {
     const b = document.getElementById("toast-pill");
@@ -18,8 +19,8 @@
 
   function renderQrFallback(canvas, text, opts) {
     const fbImg = document.getElementById("qr-fallback-img");
-    const size = (opts && opts.width) || 220;
-    const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=6&color=0f172a&bgcolor=ffffff&data=${encodeURIComponent(text)}`;
+    const size = (opts && opts.width) || 224;
+    const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=4&color=000000&bgcolor=ffffff&data=${encodeURIComponent(text)}`;
     if (!fbImg) return;
     fbImg.crossOrigin = "anonymous";
     fbImg.onload = () => {
@@ -46,7 +47,7 @@
       const fbImg = document.getElementById("qr-fallback-img");
       if (fbImg) fbImg.classList.add("hidden");
       canvas.classList.remove("hidden");
-      const size = (opts && opts.width) || 220;
+      const size = (opts && opts.width) || 224;
       canvas.width = size;
       canvas.height = size;
       if (typeof window.QRious === "function") {
@@ -55,10 +56,10 @@
             element: canvas,
             value: String(text || ""),
             size,
-            level: "M",
-            foreground: opts?.color?.dark || "#0f172a",
-            background: opts?.color?.light || "#ffffff",
-            padding: 10
+            level: "H",
+            foreground: "#000000",
+            background: "#ffffff",
+            padding: 8
           });
           return done(null);
         } catch {}
@@ -67,6 +68,71 @@
       return done(null);
     }
   };
+
+  function upgradeQrScreenUI() {
+    const bd = document.getElementById("qr-backdrop");
+    const sheet = bd?.querySelector(".glass-sheet");
+    if (!bd || !sheet || sheet.dataset.qrUpgraded === "1") return;
+    sheet.dataset.qrUpgraded = "1";
+
+    // Decorative ambient dots layer
+    const dots = document.createElement("div");
+    dots.className = "qr-dots-layer";
+    sheet.prepend(dots);
+
+    // Top-right Scan QR pill button
+    const head = sheet.querySelector(".sheet-head");
+    if (head && !head.querySelector(".qr-top-scan-pill")) {
+      const scanPill = document.createElement("button");
+      scanPill.type = "button";
+      scanPill.className = "qr-top-scan-pill";
+      scanPill.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg><span>Scan QR</span>`;
+      scanPill.onclick = () => document.getElementById("btn-qr-scan")?.click();
+      head.appendChild(scanPill);
+    }
+
+    // Bottom icon buttons: Share (left), 3-Theme Pill (center), Save/Download (right)
+    const shareBtn = document.getElementById("btn-qr-share");
+    const saveBtn = document.getElementById("btn-qr-save");
+    const bottomRow = shareBtn?.parentElement;
+    if (shareBtn) {
+      shareBtn.setAttribute("aria-label", "Share");
+      shareBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M15 5l5 5-5 5"/><path d="M4 19v-3a6 6 0 0 1 6-6h10"/></svg>`;
+    }
+    if (saveBtn) {
+      saveBtn.setAttribute("aria-label", "Save");
+      saveBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+    }
+
+    if (bottomRow && !bottomRow.querySelector(".qr-theme-pill")) {
+      const pill = document.createElement("div");
+      pill.className = "qr-theme-pill";
+      const themes = [
+        { key: "dark", title: "Dark", svg: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>` },
+        { key: "blue", title: "Blue", svg: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>` },
+        { key: "light", title: "Light", svg: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>` }
+      ];
+      const applyTheme = (k) => {
+        bd.classList.remove("qr-theme-blue", "qr-theme-light");
+        if (k === "blue") bd.classList.add("qr-theme-blue");
+        else if (k === "light") bd.classList.add("qr-theme-light");
+        localStorage.setItem(QR_THEME_KEY, k);
+        pill.querySelectorAll(".qr-theme-btn").forEach((b) => b.classList.toggle("active", b.dataset.t === k));
+      };
+      themes.forEach((th) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "qr-theme-btn";
+        b.dataset.t = th.key;
+        b.title = th.title;
+        b.innerHTML = th.svg;
+        b.onclick = () => applyTheme(th.key);
+        pill.appendChild(b);
+      });
+      bottomRow.insertBefore(pill, saveBtn);
+      applyTheme(localStorage.getItem(QR_THEME_KEY) || "dark");
+    }
+  }
 
   function getSavedFirebaseConfig() {
     if (window.VELOCHAT_FIREBASE_CONFIG?.apiKey) return window.VELOCHAT_FIREBASE_CONFIG;
@@ -283,6 +349,8 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    upgradeQrScreenUI();
+
     const bday = document.getElementById("inp-birthday");
     if (bday) {
       bday.addEventListener("click", (ev) => {
@@ -298,6 +366,7 @@
     }
 
     const ensureQr = () => {
+      upgradeQrScreenUI();
       const bd = document.getElementById("qr-backdrop");
       const canvas = document.getElementById("qr-canvas");
       const handleEl = document.getElementById("qr-handle");
@@ -308,7 +377,7 @@
       }
       const payload = `${location.origin}${location.pathname}?u=${encodeURIComponent((handleEl?.textContent || uid).replace(/^@/, ""))}`;
       if (bd.classList.contains("hidden")) bd.classList.remove("hidden");
-      requestAnimationFrame(() => window.QRCode.toCanvas(canvas, payload, { width: 220, color: { dark: "#0f172a", light: "#ffffff" } }));
+      requestAnimationFrame(() => window.QRCode.toCanvas(canvas, payload, { width: 224 }));
     };
     document.getElementById("btn-open-qr")?.addEventListener("click", () => setTimeout(ensureQr, 60));
 
