@@ -27,7 +27,7 @@ let me = null;
 let store = {
   users: [], friendships: [], blocks: [], favourites: [],
   groups: [], chatMeta: [], stickers: [], statuses: [],
-  callHistory: [], sessions: [], settingsRows: []
+  callHistory: [], sessions: [], settingsRows: [], chatSummaries: {}
 };
 
 let currentTab = "chats";
@@ -155,17 +155,46 @@ function logoutGuestSession() {
 }
 
 document.getElementById("btn-guest").onclick = () => {
-  enterGuestSession();
-  const url = new URL(location.href);
-  if (url.searchParams.get("guest") !== "1") {
-    url.searchParams.set("guest", "1");
-    history.replaceState(null, "", url.toString());
-  }
+  document.getElementById("btn-google")?.click();
 };
 document.getElementById("btn-close-guest").onclick = () => document.getElementById("guest-banner").classList.add("hidden");
 
-if (new URLSearchParams(location.search).get("guest") === "1" || localStorage.getItem(GUEST_UID_KEY)) {
-  enterGuestSession();
+window.__vcEnterRealUser = (u) => {
+  if (!u || !u.uid) return;
+  fbUser = {
+    uid: u.uid,
+    email: u.email || "",
+    displayName: u.displayName || (u.email ? u.email.split("@")[0] : "User"),
+    photoURL: u.photoURL || "",
+    isAnonymous: false
+  };
+  document.getElementById("auth-screen")?.classList.add("hidden");
+  document.getElementById("guest-banner")?.classList.add("hidden");
+  document.getElementById("app-screen")?.classList.remove("hidden");
+  const msg = document.getElementById("auth-msg");
+  if (msg) msg.textContent = "";
+  if (socket.connected) {
+    document.getElementById("conn-banner")?.classList.add("hidden");
+    socket.emit("auth_register", {
+      uid: fbUser.uid,
+      email: fbUser.email,
+      display_name: fbUser.displayName,
+      avatar_url: fbUser.photoURL,
+      is_guest: false,
+      session_id: getSid(),
+      device_label: navigator.platform || "Android"
+    });
+  } else {
+    document.getElementById("conn-banner")?.classList.remove("hidden");
+  }
+};
+
+// Guest auto-login disabled: only real Google / Email Firebase sessions enter automatically
+if (window.__vcRealUser) {
+  fbUser = window.__vcRealUser;
+  document.getElementById("auth-screen")?.classList.add("hidden");
+  document.getElementById("guest-banner")?.classList.add("hidden");
+  document.getElementById("app-screen")?.classList.remove("hidden");
 }
 
 socket.on("connect", () => {
@@ -238,35 +267,52 @@ function getConversations() {
   return items;
 }
 
+function getChatSummary(cid) {
+  return (store.chatSummaries && store.chatSummaries[cid]) || {};
+}
+
 function renderChats() {
   if (!fbUser) return;
   const q = document.getElementById("chat-search").value.trim().toLowerCase();
   const all = getConversations();
   document.getElementById("archive-count").textContent = all.filter((c) => getMeta(c.id).archived).length;
 
-  let unreadCount = 0;
+  let totalUnread = 0;
   const list = all.filter((c) => {
     const m = getMeta(c.id);
-    if (m.unread) unreadCount += 1;
+    const sum = getChatSummary(c.id);
+    const uCount = Number(sum.unread_count || 0) || (m.unread ? 1 : 0);
+    if (uCount > 0 && !m.hidden && !m.archived) totalUnread += uCount;
     if (activeFolder === "hidden") return Boolean(m.hidden);
     if (m.hidden || m.archived) return false;
-    if (activeFolder === "unread" && !m.unread) return false;
+    if (activeFolder === "unread" && uCount === 0) return false;
     if (activeFolder === "personal" && c.kind !== "personal") return false;
     if (activeFolder === "groups" && c.kind !== "group") return false;
     if (activeFolder === "channels" && c.kind !== "channel") return false;
-    return !q || c.title.toLowerCase().includes(q) || (m.draft || "").toLowerCase().includes(q);
+    return !q || c.title.toLowerCase().includes(q) || (m.draft || "").toLowerCase().includes(q) || (sum.last_text || "").toLowerCase().includes(q);
   });
 
   const pill = document.getElementById("nav-unread-badge");
-  pill.textContent = unreadCount;
-  pill.classList.toggle("hidden", unreadCount === 0);
+  pill.textContent = totalUnread > 99 ? "99+" : totalUnread;
+  pill.classList.toggle("hidden", totalUnread === 0);
 
-  list.sort((a, b) => Number(Boolean(getMeta(b.id).pinned)) - Number(Boolean(getMeta(a.id).pinned)));
+  // Pinned first, then most recent message timestamp on top
+  list.sort((a, b) => {
+    const pinDiff = Number(Boolean(getMeta(b.id).pinned)) - Number(Boolean(getMeta(a.id).pinned));
+    if (pinDiff !== 0) return pinDiff;
+    const ta = getChatSummary(a.id).last_at ? new Date(getChatSummary(a.id).last_at).getTime() : 0;
+    const tb = getChatSummary(b.id).last_at ? new Date(getChatSummary(b.id).last_at).getTime() : 0;
+    return tb - ta;
+  });
 
   const wrap = document.getElementById("chat-list");
   wrap.innerHTML = "";
   list.forEach((c) => {
     const m = getMeta(c.id);
+    const sum = getChatSummary(c.id);
+    const uCount = Number(sum.unread_count || 0) || (m.unread ? 1 : 0);
+    const preview = m.draft ? ("Draft: " + m.draft) : (sum.last_text ? ((sum.last_sender_uid === fbUser.uid ? "You: " : "") + sum.last_text) : c.sub);
+    const timeLabel = sum.last_at ? fmtTime(sum.last_at) : (m.pinned ? "Pin" : m.muted ? "Mute" : "");
     const row = document.createElement("div");
     row.className = "chat-row";
     row.innerHTML = `
@@ -274,15 +320,16 @@ function renderChats() {
       <div class="flex-1 min-w-0">
         <div class="row">
           <strong class="ellipsis flex-1">${esc(c.title)}</strong>
-          <span class="sub-txt">${m.pinned ? "Pin" : m.muted ? "Mute" : ""}</span>
+          <span class="sub-txt" style="font-size:11.5px;${uCount > 0 ? "color:#2563eb;font-weight:600;" : ""}">${esc(timeLabel)}</span>
         </div>
         <div class="row">
-          <span class="sub-txt ellipsis flex-1">${esc(m.draft ? m.draft : c.sub)}</span>
-          ${m.unread ? `<span class="unread-badge">1</span>` : ""}
+          <span class="sub-txt ellipsis flex-1">${esc(preview)}</span>
+          ${uCount > 0 ? `<span class="unread-badge">${uCount > 99 ? "99+" : uCount}</span>` : ""}
         </div>
       </div>
     `;
     row.onclick = () => {
+      if (store.chatSummaries && store.chatSummaries[c.id]) store.chatSummaries[c.id].unread_count = 0;
       if (m.unread) socket.emit("chat_meta_update", { owner_uid: fbUser.uid, chat_id: c.id, patch: { unread: false } });
       openChatRoom(c);
     };
@@ -352,6 +399,34 @@ document.getElementById("btn-smart-action").onclick = async () => {
       socket.emit("msg_edit", { message_id: editCtx.id, chat_id: currentChatId, uid: fbUser.uid, text: txt });
       editCtx = null;
     } else {
+      const tempId = "tmp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const nowIso = new Date().toISOString();
+      const optimisticMsg = {
+        id: tempId,
+        chat_id: currentChatId,
+        sender_uid: fbUser.uid,
+        sender_name: me?.display_name || "Guest",
+        text: txt,
+        reply_to_id: replyCtx?.id || null,
+        reply_preview: replyCtx?.preview || null,
+        created_at: nowIso,
+        delivered_to: [],
+        read_by: [],
+        pending: true
+      };
+      currentMessages.push(optimisticMsg);
+      if (!store.chatSummaries) store.chatSummaries = {};
+      store.chatSummaries[currentChatId] = {
+        last_at: nowIso,
+        last_text: txt.slice(0, 60),
+        last_sender_uid: fbUser.uid,
+        unread_count: 0
+      };
+      renderMessages();
+      renderChats();
+      const feedEl = document.getElementById("room-feed");
+      if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+
       socket.emit("chat_send", {
         chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest",
         text: txt, reply_to_id: replyCtx?.id || null, reply_preview: replyCtx?.preview || null
@@ -409,9 +484,13 @@ function formatRich(raw) {
 
 function tickText(m) {
   if (m.sender_uid !== fbUser?.uid) return "";
-  if ((m.read_by || []).some((x) => x !== fbUser.uid)) return "Read";
-  if ((m.delivered_to || []).some((x) => x !== fbUser.uid)) return "Delivered";
-  return "Sent";
+  if (m.pending) {
+    return `<span title="Sending" style="display:inline-flex;align-items:center;vertical-align:middle;opacity:0.78;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>`;
+  }
+  if ((m.read_by || []).some((x) => x !== fbUser.uid)) {
+    return `<span title="Seen" style="display:inline-flex;align-items:center;vertical-align:middle;color:#38bdf8;"><svg width="16" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg></span>`;
+  }
+  return `<span title="Sent" style="display:inline-flex;align-items:center;vertical-align:middle;opacity:0.82;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
 }
 
 function renderMessages() {
@@ -439,7 +518,7 @@ function renderMessages() {
     ).join("");
 
     card.innerHTML = `
-      <div class="m-meta"><span>${mine ? "You" : esc(m.sender_name || "Guest")}${m.is_edited ? " • edited" : ""}</span><span>${fmtTime(m.created_at)} • ${esc(tickText(m))}</span></div>
+      <div class="m-meta"><span>${mine ? "You" : esc(m.sender_name || "Guest")}${m.is_edited ? " • edited" : ""}</span><span>${fmtTime(m.created_at)} • ${tickText(m)}</span></div>
       ${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}
       ${m.text ? `<div class="m-body selectable">${formatRich(m.text)}</div>` : ""}
       ${mediaHtml}
@@ -590,7 +669,7 @@ function renderProfile() {
         <span>QR</span>
       </button>
       <button type="button" class="tile-btn" id="pv-set">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Settings</span>
       </button>
     </div>
