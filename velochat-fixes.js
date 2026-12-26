@@ -3,6 +3,99 @@
   const FB_CONFIG_KEY = "velochat_fb_config_v1";
   const GUEST_UID_KEY = "velochat_guest_uid_v1";
   const QR_THEME_KEY = "velochat_qr_theme_v1";
+  const REAL_USER_KEY = "velochat_real_user_v1";
+  const CLOUDINARY_CLOUD = "i8sioqvt";
+  const CLOUDINARY_PRESET = "chat_upload";
+
+  // Capture app.js module-scoped Socket.IO instance by wrapping window.io before app.js runs
+  let __vcSocket = null;
+  let __vcRealUser = null;
+  let __vcLastState = { statuses: [], users: [] };
+
+  try {
+    const cached = localStorage.getItem(REAL_USER_KEY);
+    if (cached) __vcRealUser = JSON.parse(cached);
+  } catch {}
+
+  if (typeof window.io === "function" && !window.__vcIoWrapped) {
+    window.__vcIoWrapped = true;
+    const origIo = window.io.bind(window);
+    window.io = function (...args) {
+      const sock = origIo(...args);
+      __vcSocket = sock;
+      window.__vcSocket = sock;
+
+      // Intercept auth_register so real Google/Email user overrides Guest payload
+      const origEmit = sock.emit.bind(sock);
+      sock.emit = function (ev, data, ...rest) {
+        if (ev === "auth_register" && __vcRealUser && data && data.uid) {
+          data = {
+            ...data,
+            uid: __vcRealUser.uid,
+            email: __vcRealUser.email || "",
+            display_name: __vcRealUser.displayName || data.display_name || "User",
+            avatar_url: __vcRealUser.photoURL || data.avatar_url || "",
+            is_guest: false
+          };
+        }
+        return origEmit(ev, data, ...rest);
+      };
+
+      sock.on("app_state", (st) => {
+        if (st && typeof st === "object") {
+          __vcLastState = {
+            statuses: Array.isArray(st.statuses) ? st.statuses : [],
+            users: Array.isArray(st.users) ? st.users : []
+          };
+          setTimeout(() => enhanceUpdatesList(), 40);
+        }
+      });
+
+      return sock;
+    };
+  }
+
+  function enhanceUpdatesList() {
+    const wrap = document.getElementById("updates-list");
+    if (!wrap) return;
+    const statuses = __vcLastState.statuses || [];
+    if (!statuses.length) {
+      if (!wrap.querySelector(".vc-empty-state")) {
+        wrap.innerHTML = `<div class="vc-empty-state" style="text-align:center;padding:42px 20px;color:#64748b;font-size:14px;background:rgba(255,255,255,0.62);border-radius:20px;margin:16px;border:1px solid rgba(255,255,255,0.85);backdrop-filter:blur(14px);">
+          <strong style="display:block;color:#0f172a;font-size:16px;margin-bottom:6px;">No status updates yet</strong>
+          <span>Tap <b>Add Status</b> above to post text or a photo.</span>
+        </div>`;
+      }
+      return;
+    }
+    const myUid = __vcRealUser?.uid || localStorage.getItem(GUEST_UID_KEY) || "";
+    const cards = wrap.querySelectorAll(".group-card");
+    cards.forEach((c, idx) => {
+      const s = statuses[idx];
+      if (!s || c.dataset.vcEnhanced === "1") return;
+      c.dataset.vcEnhanced = "1";
+      const t = s.created_at ? new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      const head = document.createElement("div");
+      head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;";
+      const meta = document.createElement("span");
+      meta.style.cssText = "font-size:12px;color:#64748b;";
+      meta.textContent = t;
+      head.appendChild(meta);
+      if (s.user_uid === myUid && __vcSocket) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-soft xs";
+        del.textContent = "Delete";
+        del.style.cssText = "padding:4px 10px;font-size:11px;border-radius:999px;";
+        del.onclick = () => {
+          __vcSocket.emit("status_interact", { status_id: s.id, uid: myUid, action: "delete" });
+          toast("Status deleted");
+        };
+        head.appendChild(del);
+      }
+      c.appendChild(head);
+    });
+  }
 
   function toast(msg) {
     const b = document.getElementById("toast-pill");
@@ -157,7 +250,6 @@
   }
 
   let __vcFbInstance = null;
-  let __vcRealUser = null;
   let __vcSocketHooked = false;
 
   function getVcSessionId() {
@@ -174,7 +266,8 @@
   }
 
   function emitRealAuth(user) {
-    if (!user || typeof socket === "undefined" || !socket) return;
+    const sock = __vcSocket || window.__vcSocket;
+    if (!user || !sock) return;
     const payload = {
       uid: user.uid,
       email: user.email || "",
@@ -184,8 +277,8 @@
       session_id: getVcSessionId(),
       device_label: navigator.platform || "Android"
     };
-    if (socket.connected) {
-      socket.emit("auth_register", payload);
+    if (sock.connected) {
+      sock.emit("auth_register", payload);
       document.getElementById("conn-banner")?.classList.add("hidden");
     } else {
       document.getElementById("conn-banner")?.classList.remove("hidden");
@@ -194,7 +287,6 @@
 
   function enterFirebaseUser(user) {
     if (!user) return;
-    __vcRealUser = user;
     const normalized = {
       uid: user.uid,
       email: user.email || "",
@@ -202,30 +294,35 @@
       photoURL: user.photoURL || "",
       isAnonymous: false
     };
-    try {
-      if (typeof fbUser !== "undefined") fbUser = normalized;
-    } catch {}
+    __vcRealUser = normalized;
+    try { localStorage.setItem(REAL_USER_KEY, JSON.stringify(normalized)); } catch {}
+    // Ensure app.js (ES module) uses the REAL Firebase UID for all chats, groups, calls & statuses
+    const prevUid = localStorage.getItem(GUEST_UID_KEY);
+    if (prevUid !== normalized.uid) {
+      localStorage.setItem(GUEST_UID_KEY, normalized.uid);
+    }
     window.fbUser = normalized;
 
+    // Boot app.js ES module cleanly with the real Firebase user (no guest fallback/loop)
+    window.__vcRealUser = normalized;
+    if (typeof window.__vcEnterRealUser === "function") {
+      window.__vcEnterRealUser(normalized);
+    }
     document.getElementById("auth-screen")?.classList.add("hidden");
     document.getElementById("guest-banner")?.classList.add("hidden");
     document.getElementById("app-screen")?.classList.remove("hidden");
     const msg = document.getElementById("auth-msg");
     if (msg) msg.textContent = "";
 
-    // Override app.js syncIdentity so reconnects keep is_guest: false and real email/avatar
-    if (!__vcSocketHooked) {
+    const sock = __vcSocket || window.__vcSocket;
+    if (!__vcSocketHooked && sock?.on) {
       __vcSocketHooked = true;
-      window.syncIdentity = () => {
-        if (__vcRealUser) emitRealAuth(__vcRealUser);
-      };
-      if (typeof socket !== "undefined" && socket?.on) {
-        socket.on("connect", () => {
-          if (__vcRealUser) setTimeout(() => emitRealAuth(__vcRealUser), 60);
-        });
-      }
+      sock.on("connect", () => {
+        if (__vcRealUser) setTimeout(() => emitRealAuth(__vcRealUser), 60);
+      });
     }
     emitRealAuth(normalized);
+    setTimeout(() => document.getElementById("guest-banner")?.classList.add("hidden"), 80);
   }
 
   function formatAuthError(e) {
@@ -254,7 +351,7 @@
   }
 
   function triggerGuest() {
-    document.getElementById("btn-guest")?.click();
+    document.getElementById("btn-google")?.click();
   }
 
   function openSimpleSheet(title, buildFn) {
@@ -390,13 +487,12 @@
     const cur = getSavedFirebaseConfig();
     openSimpleSheet("Link Google / Firebase", (box, close) => {
       box.innerHTML = `
-        <span class="sub-txt">${esc(note || "Paste your Firebase web config to enable Google & Email login, or continue as Guest.")}</span>
+        <span class="sub-txt">${esc(note || "Paste your Firebase web config to enable Google & Email login.")}</span>
         <input id="fb_api_key" type="text" placeholder="apiKey" value="${esc(cur?.apiKey || "")}" />
         <input id="fb_auth_dom" type="text" placeholder="authDomain" value="${esc(cur?.authDomain || "")}" />
         <input id="fb_proj_id" type="text" placeholder="projectId" value="${esc(cur?.projectId || "my-chat-app-6b808")}" />
         <div class="row">
           <button id="fb_save_btn" type="button" class="btn btn-primary flex-1">Save Config</button>
-          <button id="fb_guest_btn" type="button" class="btn btn-soft flex-1">Use Guest</button>
         </div>
       `;
       box.querySelector("#fb_save_btn").onclick = () => {
@@ -408,7 +504,6 @@
         toast("Firebase config saved");
         close();
       };
-      box.querySelector("#fb_guest_btn").onclick = () => { close(); triggerGuest(); };
     });
   }
 
@@ -464,6 +559,8 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     upgradeQrScreenUI();
+    const gBtn = document.getElementById("btn-guest");
+    if (gBtn) gBtn.style.display = "none";
 
     const bday = document.getElementById("inp-birthday");
     if (bday) {
@@ -485,7 +582,7 @@
       const canvas = document.getElementById("qr-canvas");
       const handleEl = document.getElementById("qr-handle");
       if (!bd || !canvas) return;
-      const uid = localStorage.getItem(GUEST_UID_KEY) || "guest";
+      const uid = __vcRealUser?.uid || localStorage.getItem(GUEST_UID_KEY) || "user";
       if (!handleEl?.textContent || handleEl.textContent === "@username") {
         if (handleEl) handleEl.textContent = "@" + uid.slice(0, 14);
       }
@@ -591,7 +688,7 @@
     document.getElementById("btn-upgrade-google")?.addEventListener("click", async () => {
       try {
         const fb = await loadFirebaseAuth();
-        if (!fb) { openFirebaseSetupSheet("Add Firebase config to link Google, or continue in Guest mode."); return; }
+        if (!fb) { openFirebaseSetupSheet("Add Firebase config to link Google."); return; }
         const provider = new fb.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
         if (fb.auth.currentUser?.isAnonymous && fb.linkWithPopup) {
@@ -746,15 +843,73 @@
       });
     }
 
-    // 2. Fix Add Status sheet placeholder ("Name" -> "Write a status update...")
+    // 2. Upgrade Add Status sheet with Text + Photo Upload (Cloudinary) & empty state
+    setTimeout(enhanceUpdatesList, 300);
     const addStatusBtn = document.getElementById("btn-add-status");
     if (addStatusBtn) {
-      addStatusBtn.addEventListener("click", () => {
-        setTimeout(() => {
-          const inp = document.getElementById("s_in");
-          if (inp) inp.placeholder = "Write a status update...";
-        }, 20);
-      });
+      addStatusBtn.addEventListener("click", (ev) => {
+        ev.stopImmediatePropagation();
+        openSimpleSheet("New Status", (box, close) => {
+          box.innerHTML = `
+            <textarea id="vc_st_txt" rows="3" placeholder="Write a status update..." style="width:100%;border-radius:14px;border:1px solid rgba(15,23,42,0.12);padding:12px;font-size:15px;background:rgba(255,255,255,0.85);resize:none;"></textarea>
+            <input id="vc_st_file" type="file" accept="image/*" style="margin-top:8px;width:100%;font-size:13px;" />
+            <div id="vc_st_prev" style="margin-top:8px;text-align:center;"></div>
+            <button id="vc_st_post" type="button" class="btn btn-primary full" style="margin-top:10px;">Post Status</button>
+          `;
+          const fileEl = box.querySelector("#vc_st_file");
+          const prevEl = box.querySelector("#vc_st_prev");
+          fileEl.onchange = () => {
+            const f = fileEl.files?.[0];
+            if (!f) { prevEl.innerHTML = ""; return; }
+            const r = new FileReader();
+            r.onload = () => { prevEl.innerHTML = `<img src="${r.result}" style="max-height:150px;border-radius:14px;object-fit:cover;">`; };
+            r.readAsDataURL(f);
+          };
+          box.querySelector("#vc_st_post").onclick = async () => {
+            const caption = box.querySelector("#vc_st_txt").value.trim();
+            const f = fileEl.files?.[0];
+            if (!caption && !f) { toast("Write text or pick a photo"); return; }
+            const postBtn = box.querySelector("#vc_st_post");
+            postBtn.disabled = true;
+            postBtn.textContent = f ? "Uploading..." : "Posting...";
+            let mediaUrl = "";
+            if (f) {
+              try {
+                const fd = new FormData();
+                fd.append("file", f);
+                fd.append("upload_preset", CLOUDINARY_PRESET);
+                const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/image/upload`, { method: "POST", body: fd });
+                const j = await res.json();
+                if (!j?.secure_url) throw new Error("Upload failed");
+                mediaUrl = j.secure_url;
+              } catch (err) {
+                toast("Photo upload failed");
+                postBtn.disabled = false;
+                postBtn.textContent = "Post Status";
+                return;
+              }
+            }
+            const sock = __vcSocket || window.__vcSocket;
+            const uid = __vcRealUser?.uid || localStorage.getItem(GUEST_UID_KEY) || "user";
+            const uname = __vcRealUser?.displayName || "Member";
+            if (!sock || !sock.connected) {
+              toast("Connecting to server — try again");
+              postBtn.disabled = false;
+              postBtn.textContent = "Post Status";
+              return;
+            }
+            sock.emit("status_post", {
+              user_uid: uid,
+              user_name: uname,
+              kind: mediaUrl ? "image" : "text",
+              caption,
+              media_url: mediaUrl
+            });
+            toast("Status posted");
+            close();
+          };
+        });
+      }, true);
     }
 
     // 3. Interactive Drag-to-Crop Avatar Preview (Edit Info)
