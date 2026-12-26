@@ -119,12 +119,13 @@ document.querySelectorAll(".bnav").forEach((b) => {
 
 function syncIdentity() {
   if (!fbUser || !socket.connected) return;
+  const isGuest = Boolean(fbUser.isAnonymous);
   socket.emit("auth_register", {
     uid: fbUser.uid,
-    email: "",
-    display_name: fbUser.displayName || "Guest",
-    avatar_url: "",
-    is_guest: true,
+    email: isGuest ? "" : (fbUser.email || ""),
+    display_name: fbUser.displayName || (isGuest ? "Guest" : (fbUser.email ? fbUser.email.split("@")[0] : "Member")),
+    avatar_url: isGuest ? "" : (fbUser.photoURL || ""),
+    is_guest: isGuest,
     session_id: getSid(),
     device_label: navigator.platform || "Android"
   });
