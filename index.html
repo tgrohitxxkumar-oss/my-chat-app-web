@@ -7,8 +7,26 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#eef4fb" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=6" />
-  <link rel="stylesheet" href="v5-polish.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="v5-polish.css?v=7" />
+  <script>
+    (function () {
+      try {
+        var has = false;
+        if (localStorage.getItem("vc_accounts")) {
+          var acc = JSON.parse(localStorage.getItem("vc_accounts") || "[]");
+          if (Array.isArray(acc) && acc.length > 0) has = true;
+        }
+        if (!has) {
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i) || "";
+            if (k.indexOf("firebase:authUser") === 0) { has = true; break; }
+          }
+        }
+        if (has) document.documentElement.classList.add("vc-has-session");
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div id="auth-screen" class="auth-wrap">
@@ -83,14 +101,15 @@
       <div class="search-strip">
         <input id="chat-search" type="text" placeholder="Search" />
         <div id="folder-bar" class="folder-bar"></div>
-        <button id="btn-archived-toggle" type="button" class="archive-pill">
-          <span class="row">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
-            <span>Archived Chats</span>
-          </span>
-          <span id="archive-count" class="count-chip">0</span>
-        </button>
       </div>
+
+      <button id="btn-archived-toggle" type="button" class="archive-pill vc-detached-archive">
+        <span class="row">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+          <span>Archived Chats</span>
+        </span>
+        <span id="archive-count" class="count-chip">0</span>
+      </button>
 
       <div id="chat-list" class="scroll-body"></div>
 
@@ -465,8 +484,8 @@
   <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="velochat-fixes.js?v=6"></script>
-  <script type="module" src="app.js?v=6"></script>
-  <script src="v5-upgrade.js?v=6"></script>
+  <script src="velochat-fixes.js?v=7"></script>
+  <script type="module" src="app.js?v=7"></script>
+  <script src="v5-upgrade.js?v=7"></script>
 </body>
 </html>
