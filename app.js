@@ -65,8 +65,20 @@ let leafletMarkers = null;
 let ringAudioCtx = null;
 let ringTimer = null;
 let incomingCallData = null;
-const seenCallRoomIds = new Set();
-let appBootedAt = Date.now();
+const seenCallKeys = new Set();
+let appStateHydrated = false;
+const CALL_SIG_PREFIX = "__VC_CALL__|";
+
+function parseCallSignal(raw) {
+  if (typeof raw !== "string" || !raw.startsWith(CALL_SIG_PREFIX)) return null;
+  const parts = raw.slice(CALL_SIG_PREFIX.length).split("|");
+  if (parts.length < 2) return null;
+  return {
+    room_id: parts[0],
+    call_type: parts[1] === "video" ? "video" : "audio",
+    host_name: parts.slice(2).join("|") || "Caller"
+  };
+}
 
 function getAudioCtx() {
   try {
@@ -178,6 +190,9 @@ function ensureUiStyles() {
     #view-creator .switch .slider::before{transform:translateX(0) !important;}
     #view-creator .switch input:checked + .slider::before{transform:translateX(20px) !important;}
     .m-meta-bottom{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:5px;margin-bottom:0;font-size:11px;opacity:0.78;}
+    .vc-call-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(37,99,235,0.12);border:1px solid rgba(59,130,246,0.28);margin-top:2px;}
+    .vc-call-card-ico{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+    .vc-call-join-btn{margin-left:auto;padding:6px 12px;border:none;border-radius:999px;background:#22c55e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;}
   `;
   document.head.appendChild(st);
 }
@@ -238,6 +253,7 @@ function showIncomingCall(c) {
   el.querySelector("#vc-inc-av").textContent = caller[0].toUpperCase();
   el.classList.remove("hidden");
   startRingTone("in");
+  toast(`${caller} is calling...`);
   showBrowserNotif(
     c.call_type === "video" ? "Incoming Video Call" : "Incoming Voice Call",
     `${caller} is calling you...`,
@@ -253,23 +269,65 @@ function showIncomingCall(c) {
   );
 }
 
-function checkIncomingCallsFromHistory(calls) {
-  if (!fbUser || activeCallId || !Array.isArray(calls)) return;
+// 3-Way Incoming Call Detection:
+// 1. chat_new_msg (instant inside open chat)
+// 2. store.callHistory (across all screens via app_state)
+// 3. store.chatSummaries (across all screens via app_state, clock-skew safe!)
+function seedInitialCallKeys(next) {
+  if (appStateHydrated) return;
+  if (Array.isArray(next.callHistory)) {
+    next.callHistory.forEach((c) => {
+      if (c && c.room_id) seenCallKeys.add("h:" + c.room_id + ":" + (c.created_at || ""));
+    });
+  }
+  if (next.chatSummaries && typeof next.chatSummaries === "object") {
+    Object.keys(next.chatSummaries).forEach((cid) => {
+      const s = next.chatSummaries[cid];
+      if (s && typeof s.last_text === "string" && s.last_text.startsWith(CALL_SIG_PREFIX)) {
+        seenCallKeys.add("s:" + cid + ":" + (s.last_at || ""));
+      }
+    });
+  }
+  appStateHydrated = true;
+}
+
+function checkIncomingCallsFromState(next) {
+  if (!fbUser || activeCallId) return;
   const now = Date.now();
-  for (const c of calls) {
-    if (!c || !c.room_id || c.status !== "live") continue;
-    if (c.host_uid === fbUser.uid) continue;
-    const key = c.room_id + "_" + (c.created_at || "");
-    if (seenCallRoomIds.has(key)) continue;
-    const ts = c.created_at ? new Date(c.created_at).getTime() : 0;
-    if (ts < appBootedAt - 8000 || now - ts > 60000) { seenCallRoomIds.add(key); continue; }
-    const isForMe = c.room_id.startsWith("prv_")
-      ? c.room_id.includes(String(fbUser.uid))
-      : true;
-    if (isForMe) {
-      seenCallRoomIds.add(key);
-      showIncomingCall(c);
-      break;
+
+  if (Array.isArray(next.callHistory)) {
+    for (const c of next.callHistory) {
+      if (!c || !c.room_id || c.status !== "live") continue;
+      if (c.host_uid === fbUser.uid) continue;
+      const key = "h:" + c.room_id + ":" + (c.created_at || "");
+      if (seenCallKeys.has(key)) continue;
+      const ts = c.created_at ? new Date(c.created_at).getTime() : now;
+      if (Math.abs(now - ts) > 120000) { seenCallKeys.add(key); continue; }
+      const isForMe = c.room_id.startsWith("prv_") ? c.room_id.includes(String(fbUser.uid)) : true;
+      if (isForMe) {
+        seenCallKeys.add(key);
+        showIncomingCall(c);
+        return;
+      }
+    }
+  }
+
+  if (next.chatSummaries && typeof next.chatSummaries === "object") {
+    for (const cid of Object.keys(next.chatSummaries)) {
+      const s = next.chatSummaries[cid];
+      if (!s || s.last_sender_uid === fbUser.uid) continue;
+      const sig = parseCallSignal(s.last_text);
+      if (!sig) continue;
+      const key = "s:" + cid + ":" + (s.last_at || "");
+      if (seenCallKeys.has(key)) continue;
+      const ts = s.last_at ? new Date(s.last_at).getTime() : now;
+      if (Math.abs(now - ts) > 120000) { seenCallKeys.add(key); continue; }
+      const isForMe = sig.room_id.startsWith("prv_") ? sig.room_id.includes(String(fbUser.uid)) : true;
+      if (isForMe) {
+        seenCallKeys.add(key);
+        showIncomingCall(sig);
+        return;
+      }
     }
   }
 }
@@ -447,13 +505,15 @@ socket.on("profile_ready", (p) => {
 });
 
 socket.on("app_state", (next) => {
+  const wasHydrated = appStateHydrated;
+  seedInitialCallKeys(next);
   store = { ...store, ...next };
   renderFolders();
   renderChats();
   renderCalls();
   renderUpdates();
   renderContacts();
-  checkIncomingCallsFromHistory(store.callHistory);
+  if (wasHydrated) checkIncomingCallsFromState(next);
   if (currentTab === "profile") renderProfile();
   if (currentTab === "settings") renderSettings();
   if (currentPeer) {
@@ -465,10 +525,20 @@ socket.on("app_state", (next) => {
   }
 });
 
-// Fast real-time incoming message & instant read receipt listeners
+// Fast real-time incoming message, instant call ring & instant read receipt listeners
 socket.on("chat_new_msg", (msg) => {
   if (!msg || !msg.chat_id) return;
   const fromOther = msg.sender_uid !== fbUser?.uid;
+  const callSig = parseCallSignal(msg.text);
+
+  if (fromOther && callSig) {
+    const key = "m:" + msg.id;
+    if (!seenCallKeys.has(key)) {
+      seenCallKeys.add(key);
+      showIncomingCall(callSig);
+    }
+  }
+
   if (msg.chat_id === currentChatId) {
     const idx = currentMessages.findIndex((m) =>
       (m.pending || m.uploading) &&
@@ -484,7 +554,7 @@ socket.on("chat_new_msg", (msg) => {
     if (fromOther && document.visibilityState === "visible" && fbUser) {
       socket.emit("chat_mark_read", { chat_id: currentChatId, viewer_uid: fbUser.uid });
     }
-  } else if (fromOther) {
+  } else if (fromOther && !callSig) {
     playMsgChime();
     showBrowserNotif(
       msg.sender_name || "New Message",
@@ -495,7 +565,7 @@ socket.on("chat_new_msg", (msg) => {
       }
     );
   }
-  if (fromOther && document.visibilityState !== "visible") {
+  if (fromOther && !callSig && document.visibilityState !== "visible") {
     playMsgChime();
     showBrowserNotif(
       msg.sender_name || "New Message",
@@ -605,7 +675,9 @@ function renderChats() {
     const m = getMeta(c.id);
     const sum = getChatSummary(c.id);
     const uCount = Number(sum.unread_count || 0) || (m.unread ? 1 : 0);
-    const preview = m.draft ? ("Draft: " + m.draft) : (sum.last_text ? ((sum.last_sender_uid === fbUser.uid ? "You: " : "") + sum.last_text) : c.sub);
+    const sig = parseCallSignal(sum.last_text);
+    const displayLast = sig ? (sig.call_type === "video" ? "Video Call" : "Voice Call") : sum.last_text;
+    const preview = m.draft ? ("Draft: " + m.draft) : (displayLast ? ((sum.last_sender_uid === fbUser.uid ? "You: " : "") + displayLast) : c.sub);
     const timeLabel = sum.last_at ? fmtTime(sum.last_at) : (m.pinned ? "Pin" : m.muted ? "Mute" : "");
     const row = document.createElement("div");
     row.className = "chat-row";
@@ -828,6 +900,11 @@ function renderMessages() {
       `<button type="button" class="rx-pill" data-k="${esc(k)}">${rxSvg(k)}<span>${rx[k].length}</span></button>`
     ).join("");
 
+    const callSig = parseCallSignal(m.text);
+    const bodyHtml = callSig
+      ? `<div class="vc-call-card"><span class="vc-call-card-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><div><strong style="font-size:13.5px;display:block;">${callSig.call_type === "video" ? "Video Call" : "Voice Call"}</strong><span class="sub-txt" style="font-size:11.5px;">${mine ? "Started call" : "Incoming call"}</span></div><button type="button" class="vc-call-join-btn">Join</button></div>`
+      : (m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : "");
+
     // Sender name above (only for other users); Time, edited & seen ticks BELOW text/photo/video
     const topMeta = mine
       ? ""
@@ -837,11 +914,16 @@ function renderMessages() {
     card.innerHTML = `
       ${topMeta}
       ${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}
-      ${m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : ""}
+      ${bodyHtml}
       ${mediaHtml}
       ${bottomMeta}
       ${rxHtml ? `<div class="m-rx">${rxHtml}</div>` : ""}
     `;
+
+    if (callSig) {
+      const jb = card.querySelector(".vc-call-join-btn");
+      if (jb) jb.onclick = (ev) => { ev.stopPropagation(); startCall(callSig.room_id, callSig.host_name || "Call", callSig.call_type, true); };
+    }
 
     card.querySelectorAll(".rx-pill").forEach((b) => {
       b.onclick = () => socket.emit("msg_react", { message_id: m.id, chat_id: currentChatId, uid: fbUser.uid, react_key: b.dataset.k });
@@ -899,7 +981,7 @@ document.getElementById("btn-room-menu").onclick = () => {
   const m = getMeta(currentChatId);
   const items = [
     ["Search", () => document.getElementById("room-search-strip").classList.toggle("hidden")],
-    ["Video Call", () => startCall(currentPeer ? "prv_" + pairKey(fbUser.uid, currentPeer.uid) : "pub_" + currentChatId, document.getElementById("room-title").textContent, "video")],
+    ["Video Call", () => startCall(currentPeer ? "prv_" + pairKey(fbUser.uid, currentPeer.uid) : "pub_" + currentChatId, document.getElementById("room-title").textContent, "video", false, currentChatId)],
     ["Poll", () => openSheet("Poll", (box, close) => {
       box.innerHTML = `<input id="p_q" type="text" placeholder="Name" /><input id="p_a" type="text" placeholder="Name" /><input id="p_b" type="text" placeholder="Name" /><button id="p_go" type="button" class="btn btn-primary full">Send</button>`;
       box.querySelector("#p_go").onclick = () => {
@@ -1185,7 +1267,7 @@ async function submitCreator() {
   }
   if (creatorKind === "call") {
     const rid = (isPub ? "pub_" : "prv_") + Date.now();
-    startCall(rid, name, "video");
+    startCall(rid, name, "video", false, "global");
     return;
   }
   const members = Array.from(new Set([fbUser.uid, ...creatorPickedUids]));
@@ -1302,9 +1384,9 @@ function renderCalls() {
 }
 document.getElementById("btn-call-quick-start").onclick = () => document.getElementById("btn-open-creator").click();
 document.getElementById("btn-call-quick-link").onclick = async () => { try { await navigator.clipboard.writeText(location.origin); toast("Copied"); } catch {} };
-document.getElementById("btn-room-call").onclick = () => startCall(currentPeer ? "prv_" + pairKey(fbUser.uid, currentPeer.uid) : "pub_" + currentChatId, document.getElementById("room-title").textContent, "audio");
+document.getElementById("btn-room-call").onclick = () => startCall(currentPeer ? "prv_" + pairKey(fbUser.uid, currentPeer.uid) : "pub_" + currentChatId, document.getElementById("room-title").textContent, "audio", false, currentChatId);
 
-async function startCall(roomId, title, type = "video", isJoining = false) {
+async function startCall(roomId, title, type = "video", isJoining = false, notifyChatId = null) {
   ensureNotifPermission(true);
   activeCallId = roomId;
   document.getElementById("call-title").textContent = title;
@@ -1313,15 +1395,26 @@ async function startCall(roomId, title, type = "video", isJoining = false) {
 
   if (!isJoining) {
     startRingTone("out");
+    const callerName = me?.display_name || fbUser?.displayName || "Member";
     socket.emit("call_log_add", {
       room_id: roomId,
       title,
       call_type: type,
       visibility: roomId.startsWith("pub_") ? "public" : "private",
       host_uid: fbUser.uid,
-      host_name: me?.display_name || "Member",
+      host_name: callerName,
       status: "live"
     });
+    // Also send instant real-time call signal into chat so receiver ALWAYS rings via chat_new_msg + app_state!
+    const targetChat = notifyChatId || currentChatId;
+    if (targetChat && fbUser) {
+      socket.emit("chat_send", {
+        chat_id: targetChat,
+        sender_uid: fbUser.uid,
+        sender_name: callerName,
+        text: `${CALL_SIG_PREFIX}${roomId}|${type}|${callerName}`
+      });
+    }
   }
 
   try {
@@ -1435,7 +1528,7 @@ function openPeerSheet(u) {
     if (u.username) rows.push(`<div class="selectable">@${esc(u.username)}</div>`);
     if (u.perm_id) rows.push(`<div class="selectable">${esc(u.perm_id)}</div>`);
     box.innerHTML = `<div class="group-card">${rows.join(`<div class="sep-line"></div>`)}</div><button id="ps_call_btn" type="button" class="btn btn-primary full">Call</button>`;
-    box.querySelector("#ps_call_btn").onclick = () => { close(); startCall("prv_" + pairKey(fbUser.uid, u.uid), u.display_name || u.username, "video"); };
+    box.querySelector("#ps_call_btn").onclick = () => { close(); startCall("prv_" + pairKey(fbUser.uid, u.uid), u.display_name || u.username, "video", false, pairKey(fbUser.uid, u.uid)); };
   });
 }
 
