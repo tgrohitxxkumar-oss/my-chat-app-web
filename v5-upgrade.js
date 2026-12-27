@@ -62,18 +62,15 @@
     const feed = document.getElementById("room-feed");
     if (!feed) return;
     feed.querySelectorAll(".msg-card").forEach((card) => {
-      // Edge-to-edge media class
       const hasVis = Boolean(card.querySelector("img.m-img, video.m-img"));
       if (hasVis && !card.classList.contains("has-media")) card.classList.add("has-media");
 
-      // Improve reply preview contrast
       card.querySelectorAll(".sub-txt").forEach((st) => {
         if (!st.closest(".vc-call-card") && !st.classList.contains("m-reply-prev")) {
           st.classList.add("m-reply-prev");
         }
       });
 
-      // Hide raw control messages if any arrive from older cached clients
       const body = card.querySelector(".m-body");
       const rawText = body ? body.textContent.trim() : "";
       if (rawText.startsWith("__VC_CALL_END__|") || rawText.startsWith("__VC_CALL_DECLINE__|")) {
@@ -84,7 +81,6 @@
         return;
       }
 
-      // Convert old raw __VC_CALL__| message into clean card
       if (rawText.startsWith("__VC_CALL__|")) {
         const parts = rawText.slice("__VC_CALL__|".length).split("|");
         const isVideo = parts[1] === "video";
@@ -103,7 +99,6 @@
           '<button type="button" class="vc-call-join-btn ' + ((isDecl || isEnd) ? "is-done" : "") + '" ' + ((isDecl || isEnd) ? "disabled" : "") + '>' + btn + '</button></div>';
       }
 
-      // Sync existing .vc-call-card status if ended or declined
       const cc = card.querySelector(".vc-call-card");
       if (cc) {
         const key = cc.dataset.rid || card.dataset.mid || "";
@@ -139,7 +134,6 @@
     markCallCardsInFeed();
   }
 
-  // Track End Call & Decline Call button taps
   document.addEventListener("click", (ev) => {
     const t = ev.target && ev.target.closest ? ev.target : null;
     if (!t) return;
@@ -208,7 +202,7 @@
   function openTelegramProfile() {
     const titleEl = document.getElementById("room-title");
     const subEl = document.getElementById("room-sub");
-    const avEl = document.getElementById("room-avatar");
+    const avEl = document.getElementById("room-av");
     const name = (titleEl && titleEl.textContent.trim()) || "User";
     const statusTxt = (subEl && subEl.textContent.trim()) || "offline";
     const isOnline = statusTxt.toLowerCase() === "online";
@@ -356,7 +350,7 @@
           '<div class="tgp-empty">Tap above to start a group together</div>';
         panel.querySelector("#tgp-create-grp").onclick = () => {
           el.classList.add("hidden");
-          document.getElementById("btn-room-back")?.click();
+          document.getElementById("btn-chat-back")?.click();
           setTimeout(() => document.getElementById("btn-open-creator")?.click(), 180);
         };
       }
@@ -371,7 +365,7 @@
   }
 
   document.addEventListener("click", (ev) => {
-    const headInfo = ev.target && ev.target.closest ? ev.target.closest("#room-head-info") : null;
+    const headInfo = ev.target && ev.target.closest ? ev.target.closest("#room-head-info, #room-av") : null;
     if (headInfo) {
       ev.preventDefault();
       ev.stopPropagation();
