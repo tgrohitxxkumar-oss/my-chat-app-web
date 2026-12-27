@@ -248,7 +248,7 @@ function renderFolders() {
 function getConversations() {
   if (!fbUser) return [];
   const items = [
-    { id: "saved_" + fbUser.uid, kind: "personal", title: "Saved Messages", sub: "Notes", online: true, peer: null, isSaved: true },
+    { id: "saved_" + fbUser.uid, kind: "personal", title: "Saved Messages", sub: "Notes", online: false, peer: null, isSaved: true },
     { id: "global", kind: "group", title: "Global Lounge", sub: `${store.users.length} members`, online: false, peer: null }
   ];
   store.users.filter((u) => u.uid !== fbUser.uid).forEach((u) => {
