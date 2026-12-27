@@ -151,10 +151,10 @@ function showBrowserNotif(title, body, onClick) {
   } catch {}
 }
 
-function ensureIncomingCallOverlay() {
-  let el = document.getElementById("vc-incoming-overlay");
-  if (el) return el;
+function ensureUiStyles() {
+  if (document.getElementById("vc-dynamic-styles")) return;
   const st = document.createElement("style");
+  st.id = "vc-dynamic-styles";
   st.textContent = `
     #vc-incoming-overlay{position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#0f172a 0%,#1e3a8a 60%,#0f172a 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 24px 48px;color:#fff;user-select:none;-webkit-touch-callout:none;}
     #vc-incoming-overlay.hidden{display:none !important;}
@@ -170,8 +170,22 @@ function ensureIncomingCallOverlay() {
     .vc-rx-strip{display:flex;align-items:center;justify-content:space-around;gap:8px;padding:10px 12px;margin:4px 0 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;box-shadow:0 6px 18px rgba(15,23,42,0.08);}
     .vc-rx-btn{width:46px;height:46px;border-radius:50%;border:none;background:#fff;box-shadow:0 3px 10px rgba(15,23,42,0.09);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .16s cubic-bezier(.34,1.56,.64,1);}
     .vc-rx-btn:active{transform:scale(1.32) translateY(-4px);}
+    .vc-creator-bar{position:sticky;bottom:14px;z-index:25;padding:10px 14px 4px;display:flex;justify-content:center;}
+    .vc-creator-submit{width:100%;max-width:420px;padding:14px 20px;border:none;border-radius:16px;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;font-size:15.5px;font-weight:700;box-shadow:0 10px 26px rgba(37,99,235,0.38);cursor:pointer;}
+    .vc-creator-submit:active{transform:scale(0.98);}
+    #view-creator .switch .slider{background:#cbd5e1 !important;transition:background .18s ease;}
+    #view-creator .switch input:checked + .slider{background:#2563eb !important;}
+    #view-creator .switch .slider::before{transform:translateX(0) !important;}
+    #view-creator .switch input:checked + .slider::before{transform:translateX(20px) !important;}
+    .m-meta-bottom{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:5px;margin-bottom:0;font-size:11px;opacity:0.78;}
   `;
   document.head.appendChild(st);
+}
+
+function ensureIncomingCallOverlay() {
+  ensureUiStyles();
+  let el = document.getElementById("vc-incoming-overlay");
+  if (el) return el;
 
   el = document.createElement("div");
   el.id = "vc-incoming-overlay";
@@ -785,6 +799,7 @@ function tickText(m) {
 }
 
 function renderMessages() {
+  ensureUiStyles();
   const pin = currentMessages.find((m) => m.is_pinned);
   const pinBar = document.getElementById("room-pin-bar");
   if (pin) { pinBar.classList.remove("hidden"); pinBar.textContent = "Pinned: " + (pin.text || "Media"); }
@@ -813,11 +828,18 @@ function renderMessages() {
       `<button type="button" class="rx-pill" data-k="${esc(k)}">${rxSvg(k)}<span>${rx[k].length}</span></button>`
     ).join("");
 
+    // Sender name above (only for other users); Time, edited & seen ticks BELOW text/photo/video
+    const topMeta = mine
+      ? ""
+      : `<div class="m-meta" style="margin-bottom:4px;"><span>${esc(m.sender_name || "Guest")}</span></div>`;
+    const bottomMeta = `<div class="m-meta m-meta-bottom">${m.is_edited ? `<span>edited •</span>` : ""}<span>${fmtTime(m.created_at)}</span>${mine ? `<span>${tickText(m)}</span>` : ""}</div>`;
+
     card.innerHTML = `
-      <div class="m-meta"><span>${mine ? "You" : esc(m.sender_name || "Guest")}${m.is_edited ? " • edited" : ""}</span><span>${fmtTime(m.created_at)} • ${tickText(m)}</span></div>
+      ${topMeta}
       ${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}
       ${m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : ""}
       ${mediaHtml}
+      ${bottomMeta}
       ${rxHtml ? `<div class="m-rx">${rxHtml}</div>` : ""}
     `;
 
@@ -838,7 +860,7 @@ function renderMessages() {
 
 function openMsgActions(m) {
   try { window.getSelection()?.removeAllRanges(); } catch {}
-  ensureIncomingCallOverlay(); // ensure rx strip CSS injected
+  ensureUiStyles();
   const mine = m.sender_uid === fbUser?.uid;
   openSheet("Message", (box, close) => {
     const rxRow = document.createElement("div");
@@ -1123,38 +1145,88 @@ function renderSettings() {
 document.getElementById("btn-open-settings").onclick = () => { renderSettings(); openScreen("view-settings", false); };
 document.getElementById("btn-settings-back").onclick = () => openScreen("view-profile", true);
 
+function creatorActionLabel() {
+  return creatorKind === "channel" ? "Create Channel" : creatorKind === "call" ? "Start Call" : "Create Group";
+}
+
+function ensureCreatorSubmitBar() {
+  ensureUiStyles();
+  const view = document.getElementById("view-creator");
+  if (!view) return null;
+  let bar = document.getElementById("vc-creator-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "vc-creator-bar";
+    bar.className = "vc-creator-bar";
+    bar.innerHTML = `<button type="button" id="vc-creator-submit" class="vc-creator-submit">Create Group</button>`;
+    view.appendChild(bar);
+    bar.querySelector("#vc-creator-submit").onclick = () => submitCreator();
+  }
+  bar.querySelector("#vc-creator-submit").textContent = creatorActionLabel();
+  const topBtn = document.getElementById("btn-creator-next");
+  if (topBtn) {
+    topBtn.textContent = creatorActionLabel();
+    topBtn.style.display = "inline-flex";
+    topBtn.style.visibility = "visible";
+    topBtn.style.opacity = "1";
+  }
+  return bar;
+}
+
+async function submitCreator() {
+  if (!fbUser) return;
+  const name = document.getElementById("creator-name").value.trim() || (creatorKind === "channel" ? "New Channel" : creatorKind === "call" ? "Call Room" : "New Group");
+  const isPub = Boolean(document.getElementById("creator-public-switch")?.checked);
+  const f = document.getElementById("creator-file")?.files?.[0];
+  let av = "";
+  if (f) {
+    toast("Uploading photo...");
+    try { av = (await uploadFile(f, "image")) || ""; } catch { av = ""; }
+  }
+  if (creatorKind === "call") {
+    const rid = (isPub ? "pub_" : "prv_") + Date.now();
+    startCall(rid, name, "video");
+    return;
+  }
+  const members = Array.from(new Set([fbUser.uid, ...creatorPickedUids]));
+  socket.emit("group_create", {
+    name,
+    avatar_url: av,
+    kind: creatorKind,
+    privacy: isPub ? "public" : "private",
+    admin_uid: fbUser.uid,
+    members
+  });
+  toast(creatorKind === "channel" ? "Channel created" : "Group created");
+  openScreen("view-chats", true);
+}
+
 document.getElementById("btn-open-creator").onclick = () => {
   creatorKind = "group"; creatorPickedUids.clear();
+  document.querySelectorAll("#creator-type-seg .seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.val === "group"));
   document.getElementById("creator-name").value = "";
   const box = document.getElementById("creator-members-box");
   box.innerHTML = "";
   store.users.filter((u) => u.uid !== fbUser?.uid).forEach((u, idx) => {
     if (idx > 0) box.insertAdjacentHTML("beforeend", `<div class="sep-line"></div>`);
     const row = document.createElement("div"); row.className = "switch-row";
-    row.innerHTML = `<span>${esc(u.display_name || u.username)}</span><label class="switch"><input type="checkbox" data-u="${esc(u.uid)}" /><span class="slider"></span></label>`;
+    row.innerHTML = `<span>${esc(u.display_name || u.username || "Member")}</span><label class="switch"><input type="checkbox" data-u="${esc(u.uid)}" /><span class="slider"></span></label>`;
     row.querySelector("input").onchange = (ev) => { if (ev.target.checked) creatorPickedUids.add(u.uid); else creatorPickedUids.delete(u.uid); };
     box.appendChild(row);
   });
+  ensureCreatorSubmitBar();
   openScreen("view-creator", false);
 };
 document.getElementById("btn-creator-back").onclick = () => openScreen("view-" + currentTab, true);
 document.getElementById("creator-photo-circle").onclick = () => document.getElementById("creator-file").click();
 document.querySelectorAll("#creator-type-seg .seg-btn").forEach((b) => {
-  b.onclick = () => { creatorKind = b.dataset.val; document.querySelectorAll("#creator-type-seg .seg-btn").forEach((x) => x.classList.toggle("active", x === b)); };
+  b.onclick = () => {
+    creatorKind = b.dataset.val;
+    document.querySelectorAll("#creator-type-seg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+    ensureCreatorSubmitBar();
+  };
 });
-document.getElementById("btn-creator-next").onclick = async () => {
-  const name = document.getElementById("creator-name").value.trim() || "Room";
-  const isPub = document.getElementById("creator-public-switch").checked;
-  const f = document.getElementById("creator-file").files?.[0];
-  const av = f ? (await uploadFile(f, "image") || "") : "";
-  if (creatorKind === "call") {
-    const rid = (isPub ? "pub_" : "prv_") + Date.now();
-    startCall(rid, name, "video");
-    return;
-  }
-  socket.emit("group_create", { name, avatar_url: av, kind: creatorKind, privacy: isPub ? "public" : "private", admin_uid: fbUser.uid, members: Array.from(creatorPickedUids) });
-  openScreen("view-chats", true);
-};
+document.getElementById("btn-creator-next").onclick = () => submitCreator();
 
 function openQrSheet() {
   if (!me) return;
