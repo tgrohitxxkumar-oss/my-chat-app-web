@@ -407,4 +407,93 @@
       openTelegramProfile();
     }
   }, true);
+
+  // --- 5. Clean __VC_CALL__|... raw protocol strings in Chats list (NO infinite loop) ---
+  function formatCallPreviewText(txt) {
+    if (!txt || txt.indexOf("__VC_CALL") === -1) return null;
+    const hasYou = /^You:\s*/i.test(txt);
+    const clean = txt.replace(/^You:\s*/i, "").trim();
+    const prefix = hasYou ? "You: " : "";
+    if (clean.indexOf("__VC_CALL_DECLINE__|") === 0) return prefix + "Call declined";
+    if (clean.indexOf("__VC_CALL_END__|") === 0) return prefix + "Call ended";
+    if (clean.indexOf("__VC_CALL__|") === 0) {
+      const rest = clean.slice("__VC_CALL__|".length);
+      const parts = rest.split("|");
+      const rid = parts[0] || "";
+      const isVideo = parts[1] === "video";
+      if (declinedCallIds.has(rid)) return prefix + "Call declined";
+      if (endedCallIds.has(rid)) return prefix + "Call ended";
+      return prefix + (isVideo ? "Video call" : "Voice call");
+    }
+    return null;
+  }
+
+  let _chatPatching = false;
+  let _chatRafId = 0;
+
+  function patchChatListPreviews() {
+    if (_chatPatching) return;
+    const list = document.getElementById("chat-list");
+    if (!list) return;
+    _chatPatching = true;
+    try {
+      chatObs.disconnect();
+      const nodes = list.querySelectorAll(".chat-preview, .preview, .sub-txt, p, span, div");
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (el.children.length > 0) continue;
+        const txt = el.textContent;
+        if (txt && txt.indexOf("__VC_CALL") !== -1) {
+          const pretty = formatCallPreviewText(txt);
+          if (pretty && el.textContent !== pretty) {
+            el.textContent = pretty;
+          }
+        }
+      }
+    } finally {
+      chatObs.observe(list, { childList: true });
+      _chatPatching = false;
+    }
+  }
+
+  function scheduleChatListPatch() {
+    if (_chatRafId) return;
+    _chatRafId = requestAnimationFrame(() => {
+      _chatRafId = 0;
+      patchChatListPreviews();
+    });
+  }
+
+  const chatObs = new MutationObserver(() => scheduleChatListPatch());
+  function attachChatListObserver() {
+    const list = document.getElementById("chat-list");
+    if (list) {
+      chatObs.observe(list, { childList: true });
+      patchChatListPreviews();
+    } else {
+      setTimeout(attachChatListObserver, 300);
+    }
+  }
+  attachChatListObserver();
+
+  // --- 6. Remove vc-has-session splash guard cleanly once app resolves ---
+  (function clearSessionSplashGuard() {
+    const root = document.documentElement;
+    if (!root.classList.contains("vc-has-session")) return;
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const app = document.getElementById("app-screen");
+      const auth = document.getElementById("auth-screen");
+      if (app && !app.classList.contains("hidden")) {
+        clearInterval(timer);
+        root.classList.remove("vc-has-session");
+      } else if (Date.now() - start > 3500) {
+        clearInterval(timer);
+        root.classList.remove("vc-has-session");
+        if (auth && app && app.classList.contains("hidden")) {
+          auth.classList.remove("hidden");
+        }
+      }
+    }, 120);
+  })();
 })();
