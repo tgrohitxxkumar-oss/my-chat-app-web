@@ -917,3 +917,92 @@ body::after {
   overflow-y: auto !important;
   padding: 8px 12px calc(86px + env(safe-area-inset-bottom)) !important;
 }
+
+/* Separate Archived Chats visually as a crisp floating pill */
+.archive-pill {
+  margin-top: 4px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #1d4ed8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12) !important;
+}
+.archive-pill .count-chip {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+
+/* Prevent accidental UI text copy / Android selection popup on long-press */
+body, .shell, .screen-view, .msg-card, .m-body, .m-meta, .glass-sheet, .sheet-head, .sheet-head strong, .group-card, .chat-row, .info-item, .rx-pill, .m-rx, #room-title, #room-sub {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+input, textarea {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+/* Animated Colorful Telegram-style Reactions & Upload Spinner */
+@keyframes vcSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes rxPop {
+  0% { transform: scale(0.5); opacity: 0.4; }
+  60% { transform: scale(1.22); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes rxBeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+.vc-spin {
+  animation: vcSpin 0.85s linear infinite;
+}
+.vc-media-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  overflow: hidden;
+  max-width: 100%;
+  align-self: center;
+}
+.vc-upload-badge {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rx-btn-anim {
+  width: 48px !important;
+  height: 48px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(37, 99, 235, 0.12) !important;
+  box-shadow: 0 6px 16px rgba(30, 64, 175, 0.08) !important;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.rx-btn-anim:hover svg, .rx-btn-anim:active svg {
+  animation: rxBeat 320ms ease-in-out !important;
+}
+.rx-btn-anim:active {
+  transform: scale(1.24) !important;
+}
+.rx-pill {
+  animation: rxPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  padding: 3px 9px !important;
+  gap: 4px !important;
+}
+.rx-pill svg {
+  display: inline-block;
+  flex-shrink: 0;
+}
