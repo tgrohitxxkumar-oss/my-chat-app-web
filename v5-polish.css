@@ -432,7 +432,6 @@ html.vc-has-session #app-screen { display: flex !important; }
 
 /* === VeloChat v8 Fixes: Tight Borderless Bubbles, Media Spinner, Centered QR, Toast & Ended Calls === */
 
-/* Remove chunky white gaps/borders on chat bubbles & hug content cleanly */
 .msg-card {
   align-self: flex-start !important;
   width: fit-content !important;
@@ -578,4 +577,65 @@ html.vc-has-session #app-screen { display: flex !important; }
 .tile-btn {
   border: none !important;
   box-shadow: 0 3px 10px rgba(30, 64, 175, 0.07) !important;
+}
+
+/* === VeloChat v9 Fix: Stop Upload Bubble from Collapsing into Flat Blue Line === */
+.vc-media-wrap:has(.vc-upload-badge) {
+  min-width: 190px !important;
+  min-height: 150px !important;
+  background: rgba(15, 23, 42, 0.22) !important;
+  border-radius: 14px !important;
+}
+.vc-upload-badge {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  background: rgba(15, 23, 42, 0.42) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 14px !important;
+  z-index: 6 !important;
+}
+.vc-upload-badge svg,
+.vc-upload-badge .vc-spin {
+  width: 38px !important;
+  height: 38px !important;
+  padding: 8px !important;
+  border-radius: 50% !important;
+  background: rgba(15, 23, 42, 0.58) !important;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  animation: vcSpin 0.85s linear infinite !important;
+}
+.vc-upload-badge span {
+  background: rgba(15, 23, 42, 0.58) !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  letter-spacing: 0.02em !important;
+  color: #ffffff !important;
+}
+.vc-spin {
+  animation: vcSpin 0.85s linear infinite !important;
+}
+/* Never let an empty/uploading PDF or file bubble collapse to a flat line */
+.msg-card:has(.vc-tick[title="Uploading"]),
+.msg-card:has(.vc-upload-badge) {
+  min-height: 44px !important;
+  min-width: 140px !important;
+  padding: 4px !important;
+}
+.msg-card:has(.vc-tick[title="Uploading"]) .m-meta-bottom {
+  min-height: 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
 }
