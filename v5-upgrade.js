@@ -1,4 +1,4 @@
-/* VeloChat v5 Upgrade: Photo Lightbox, Tight Media, Call Ended/Declined & Telegram-style Profile */
+/* VeloChat v6 Upgrade: Zero-Lag Photo Lightbox, Tight Media, Call Ended/Declined & Telegram-style Profile */
 (function () {
   "use strict";
 
@@ -57,64 +57,99 @@
     }
   }, true);
 
-  // --- 2. Enhance chat cards in #room-feed (tight media, reply contrast, call end/decline) ---
+  // --- 2. Enhance chat cards safely (NO MutationObserver infinite loops!) ---
+  let _patching = false;
+  let _rafId = 0;
+
   function markCallCardsInFeed() {
+    if (_patching) return;
     const feed = document.getElementById("room-feed");
     if (!feed) return;
-    feed.querySelectorAll(".msg-card").forEach((card) => {
-      const hasVis = Boolean(card.querySelector("img.m-img, video.m-img"));
-      if (hasVis && !card.classList.contains("has-media")) card.classList.add("has-media");
+    _patching = true;
+    try {
+      feedObs.disconnect();
+      const cards = feed.querySelectorAll(".msg-card");
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
 
-      card.querySelectorAll(".sub-txt").forEach((st) => {
-        if (!st.closest(".vc-call-card") && !st.classList.contains("m-reply-prev")) {
-          st.classList.add("m-reply-prev");
+        const hasVis = Boolean(card.querySelector("img.m-img, video.m-img"));
+        if (hasVis && !card.classList.contains("has-media")) card.classList.add("has-media");
+
+        const subs = card.querySelectorAll(".sub-txt");
+        for (let j = 0; j < subs.length; j++) {
+          const st = subs[j];
+          if (!st.closest(".vc-call-card") && !st.classList.contains("m-reply-prev")) {
+            st.classList.add("m-reply-prev");
+          }
         }
-      });
 
-      const body = card.querySelector(".m-body");
-      const rawText = body ? body.textContent.trim() : "";
-      if (rawText.startsWith("__VC_CALL_END__|") || rawText.startsWith("__VC_CALL_DECLINE__|")) {
-        const isDecl = rawText.startsWith("__VC_CALL_DECLINE__|");
-        const rid = rawText.split("|").slice(1).join("|").trim();
-        if (rid) (isDecl ? declinedCallIds : endedCallIds).add(rid);
-        card.style.display = "none";
-        return;
-      }
+        const body = card.querySelector(".m-body");
+        if (body && !body.dataset.v6Done) {
+          const rawText = body.textContent ? body.textContent.trim() : "";
+          if (rawText.startsWith("__VC_CALL_END__|") || rawText.startsWith("__VC_CALL_DECLINE__|")) {
+            const isDecl = rawText.startsWith("__VC_CALL_DECLINE__|");
+            const rid = rawText.split("|").slice(1).join("|").trim();
+            if (rid) (isDecl ? declinedCallIds : endedCallIds).add(rid);
+            card.style.display = "none";
+            body.dataset.v6Done = "1";
+            continue;
+          }
+          if (rawText.startsWith("__VC_CALL__|")) {
+            const parts = rawText.slice("__VC_CALL__|".length).split("|");
+            const isVideo = parts[1] === "video";
+            const isMine = card.classList.contains("mine");
+            const cardKey = card.dataset.mid || parts[0];
+            const isDecl = declinedCallIds.has(parts[0]) || declinedCallIds.has(cardKey);
+            const isEnd = endedCallIds.has(parts[0]) || endedCallIds.has(cardKey);
+            const subTxt = isDecl ? "Call declined" : isEnd ? "Call ended" : (isMine ? "Outgoing call" : "Incoming call");
+            const btnTxt = isDecl ? "Declined" : isEnd ? "Ended" : "Join";
+            body.innerHTML =
+              '<div class="vc-call-card" data-rid="' + esc(parts[0]) + '">' +
+              '<span class="vc-call-card-ico ' + (isDecl ? "declined" : isEnd ? "ended" : "") + '">' +
+              '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>' +
+              '<div><strong style="font-size:13.5px;display:block;">' + (isVideo ? "Video Call" : "Voice Call") + '</strong>' +
+              '<span class="sub-txt" style="font-size:11.5px;">' + subTxt + '</span></div>' +
+              '<button type="button" class="vc-call-join-btn ' + ((isDecl || isEnd) ? "is-done" : "") + '" ' + ((isDecl || isEnd) ? "disabled" : "") + '>' + btnTxt + '</button></div>';
+            body.dataset.v6Done = "1";
+          }
+        }
 
-      if (rawText.startsWith("__VC_CALL__|")) {
-        const parts = rawText.slice("__VC_CALL__|".length).split("|");
-        const isVideo = parts[1] === "video";
-        const isMine = card.classList.contains("mine");
-        const cardKey = card.dataset.mid || parts[0];
-        const isDecl = declinedCallIds.has(parts[0]) || declinedCallIds.has(cardKey);
-        const isEnd = endedCallIds.has(parts[0]) || endedCallIds.has(cardKey);
-        const sub = isDecl ? "Call declined" : isEnd ? "Call ended" : (isMine ? "Outgoing call" : "Incoming call");
-        const btn = isDecl ? "Declined" : isEnd ? "Ended" : "Join";
-        body.innerHTML =
-          '<div class="vc-call-card" data-rid="' + esc(parts[0]) + '">' +
-          '<span class="vc-call-card-ico ' + (isDecl ? "declined" : isEnd ? "ended" : "") + '">' +
-          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>' +
-          '<div><strong style="font-size:13.5px;display:block;">' + (isVideo ? "Video Call" : "Voice Call") + '</strong>' +
-          '<span class="sub-txt" style="font-size:11.5px;">' + sub + '</span></div>' +
-          '<button type="button" class="vc-call-join-btn ' + ((isDecl || isEnd) ? "is-done" : "") + '" ' + ((isDecl || isEnd) ? "disabled" : "") + '>' + btn + '</button></div>';
-      }
-
-      const cc = card.querySelector(".vc-call-card");
-      if (cc) {
-        const key = cc.dataset.rid || card.dataset.mid || "";
-        const btn = cc.querySelector(".vc-call-join-btn");
-        const ico = cc.querySelector(".vc-call-card-ico");
-        const sub = cc.querySelector(".sub-txt, .vc-call-card-sub");
-        if (declinedCallIds.has(key) || (card.dataset.mid && declinedCallIds.has(card.dataset.mid))) {
-          if (sub) sub.textContent = "Call declined";
-          if (ico) { ico.classList.remove("ended"); ico.classList.add("declined"); }
-          if (btn) { btn.textContent = "Declined"; btn.disabled = true; btn.classList.add("is-done"); }
-        } else if (endedCallIds.has(key) || (card.dataset.mid && endedCallIds.has(card.dataset.mid))) {
-          if (sub) sub.textContent = "Call ended";
-          if (ico) { ico.classList.remove("declined"); ico.classList.add("ended"); }
-          if (btn) { btn.textContent = "Ended"; btn.disabled = true; btn.classList.add("is-done"); }
+        const cc = card.querySelector(".vc-call-card");
+        if (cc) {
+          const key = cc.dataset.rid || card.dataset.mid || "";
+          const isDecl = declinedCallIds.has(key) || (card.dataset.mid && declinedCallIds.has(card.dataset.mid));
+          const isEnd = endedCallIds.has(key) || (card.dataset.mid && endedCallIds.has(card.dataset.mid));
+          if (isDecl || isEnd) {
+            const targetSub = isDecl ? "Call declined" : "Call ended";
+            const targetBtn = isDecl ? "Declined" : "Ended";
+            const targetCls = isDecl ? "declined" : "ended";
+            const btn = cc.querySelector(".vc-call-join-btn");
+            const ico = cc.querySelector(".vc-call-card-ico");
+            const sub = cc.querySelector(".sub-txt, .vc-call-card-sub");
+            if (sub && sub.textContent !== targetSub) sub.textContent = targetSub;
+            if (ico && !ico.classList.contains(targetCls)) {
+              ico.classList.remove("ended", "declined");
+              ico.classList.add(targetCls);
+            }
+            if (btn && (btn.textContent !== targetBtn || !btn.disabled)) {
+              btn.textContent = targetBtn;
+              btn.disabled = true;
+              btn.classList.add("is-done");
+            }
+          }
         }
       }
+    } finally {
+      if (feed) feedObs.observe(feed, { childList: true });
+      _patching = false;
+    }
+  }
+
+  function scheduleFeedPatch() {
+    if (_rafId) return;
+    _rafId = requestAnimationFrame(() => {
+      _rafId = 0;
+      markCallCardsInFeed();
     });
   }
 
@@ -131,7 +166,7 @@
       else endedCallIds.add(key);
       saveCallSets();
     }
-    markCallCardsInFeed();
+    scheduleFeedPatch();
   }
 
   document.addEventListener("click", (ev) => {
@@ -144,11 +179,11 @@
     }
   }, true);
 
-  const feedObs = new MutationObserver(() => markCallCardsInFeed());
+  const feedObs = new MutationObserver(() => scheduleFeedPatch());
   function attachFeedObserver() {
     const feed = document.getElementById("room-feed");
     if (feed) {
-      feedObs.observe(feed, { childList: true, subtree: true });
+      feedObs.observe(feed, { childList: true });
       markCallCardsInFeed();
     } else {
       setTimeout(attachFeedObserver, 400);
