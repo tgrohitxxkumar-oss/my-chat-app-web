@@ -658,3 +658,162 @@ html.vc-has-session #app-screen { display: flex !important; }
   justify-content: flex-end !important;
   gap: 6px !important;
 }
+/* === VeloChat v11 A-to-Z Polish === */
+
+/* 1. Replace loud chunky blue Search card with sleek light frosted Telegram strip */
+#view-chats .search-strip,
+#view-contacts .search-strip {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+  margin: 6px 12px 6px !important;
+  padding: 8px 10px !important;
+  gap: 7px !important;
+  overflow: visible !important;
+}
+#view-chats .search-strip::before,
+#view-contacts .search-strip::before {
+  display: none !important;
+  content: none !important;
+}
+#view-chats .search-strip input,
+#view-contacts .search-strip input {
+  background: rgba(15, 23, 42, 0.055) !important;
+  border: 1px solid transparent !important;
+  color: #0f172a !important;
+  border-radius: 999px !important;
+  padding: 9px 14px !important;
+  font-size: 14px !important;
+  line-height: 1.3 !important;
+  height: auto !important;
+}
+#view-chats .search-strip input::placeholder,
+#view-contacts .search-strip input::placeholder {
+  color: #64748b !important;
+}
+#view-chats .search-strip input:focus,
+#view-contacts .search-strip input:focus {
+  background: #ffffff !important;
+  border-color: rgba(37, 99, 235, 0.32) !important;
+  outline: none !important;
+}
+#view-chats .folder-bar {
+  background: rgba(15, 23, 42, 0.04) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 3px !important;
+  gap: 3px !important;
+}
+#view-chats .folder-bar button,
+#view-chats .folder-chip {
+  color: #475569 !important;
+  font-weight: 600 !important;
+  font-size: 12.5px !important;
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  background: transparent !important;
+  border: none !important;
+  white-space: nowrap !important;
+}
+#view-chats .folder-bar button.active,
+#view-chats .folder-chip.active {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+}
+
+/* 2. Tighter, cleaner feed & zero squishing on any bubble/media child */
+#room-feed,
+.feed-body {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 10px 10px 14px !important;
+  gap: 6px !important;
+}
+#room-feed .msg-card,
+#room-feed .msg-card.has-media,
+#room-feed .vc-media-wrap,
+#room-feed .vc-media-loader-wrap {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+}
+#room-feed .msg-card .m-body {
+  line-height: 1.38 !important;
+  word-break: break-word !important;
+  font-size: 14.5px !important;
+}
+#room-feed .msg-card .m-meta-bottom {
+  margin-top: 2px !important;
+  font-size: 10.5px !important;
+  line-height: 1 !important;
+  gap: 4px !important;
+}
+#room-feed .msg-card.mine .m-meta-bottom {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+#room-feed .msg-card:not(.mine) .m-meta-bottom {
+  color: #64748b !important;
+}
+
+/* 3. Ensure online status contrast in chat room header */
+#room-sub {
+  font-size: 12px !important;
+  color: #64748b !important;
+  line-height: 1.2 !important;
+}
+#room-title {
+  font-size: 15.5px !important;
+  color: #0f172a !important;
+  line-height: 1.25 !important;
+}
+
+/* 4. Generous bottom clearance under floating bottom nav across all tabs */
+#chat-list,
+#calls-list,
+#updates-list,
+#contacts-list,
+#profile-body,
+#settings-body {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+.fab-group {
+  bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+}
+
+/* 5. Softer borders & shadows across cards, rows, QR badge & cropper */
+.qr-logo-badge {
+  border-width: 2px !important;
+}
+.crop-circle {
+  border-width: 1.5px !important;
+}
+.group-card {
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+}
+.glass-sheet {
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.14) !important;
+}
+.call-card-tile {
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+.glass-header {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+}
+.msg-card.mine .vc-call-card {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+}
+.msg-card.mine .vc-call-card .sub-txt {
+  color: rgba(255, 255, 255, 0.90) !important;
+  background: transparent !important;
+  border-left: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
