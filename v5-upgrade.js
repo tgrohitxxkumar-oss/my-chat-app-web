@@ -496,4 +496,125 @@
       }
     }, 120);
   })();
+
+  // --- 7. WhatsApp-style rotating circular loader on images & videos ---
+  function attachMediaSpinner(el) {
+    if (!el || el.dataset.vcSpinBound) return;
+    el.dataset.vcSpinBound = "1";
+    const isImg = el.tagName === "IMG";
+    const isLoaded = isImg ? (el.complete && el.naturalWidth > 0) : (el.readyState >= 2);
+    if (isLoaded) return;
+
+    const parent = el.parentElement;
+    if (!parent) return;
+    let wrap = parent.classList.contains("vc-media-loader-wrap") ? parent : null;
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "vc-media-loader-wrap";
+      parent.insertBefore(wrap, el);
+      wrap.appendChild(el);
+    }
+    if (!wrap.querySelector(".vc-media-spinner")) {
+      const sp = document.createElement("div");
+      sp.className = "vc-media-spinner";
+      sp.innerHTML = '<div class="vc-spin-ring"></div>';
+      wrap.appendChild(sp);
+    }
+    const done = () => {
+      wrap.classList.add("is-loaded");
+    };
+    if (isImg) {
+      el.addEventListener("load", done, { once: true });
+      el.addEventListener("error", done, { once: true });
+    } else {
+      el.addEventListener("loadeddata", done, { once: true });
+      el.addEventListener("canplay", done, { once: true });
+      el.addEventListener("error", done, { once: true });
+    }
+    setTimeout(() => {
+      if (isImg ? (el.complete && el.naturalWidth > 0) : (el.readyState >= 2)) done();
+    }, 150);
+  }
+
+  function scanMediaSpinners() {
+    const feed = document.getElementById("room-feed");
+    if (!feed) return;
+    const media = feed.querySelectorAll("img.m-img, video.m-img");
+    for (let i = 0; i < media.length; i++) attachMediaSpinner(media[i]);
+  }
+  const mediaObs = new MutationObserver(() => requestAnimationFrame(scanMediaSpinners));
+  function attachMediaObserver() {
+    const feed = document.getElementById("room-feed");
+    if (feed) {
+      mediaObs.observe(feed, { childList: true });
+      scanMediaSpinners();
+    } else {
+      setTimeout(attachMediaObserver, 400);
+    }
+  }
+  attachMediaObserver();
+
+  // --- 8. Calls tab: mark old/ended/declined calls instead of always showing live Join ---
+  function isCallTimeStale(subTxt) {
+    const m = /(\d{1,2}):(\d{2})/.exec(subTxt || "");
+    if (!m) return false;
+    const hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const now = new Date();
+    const callDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+    let diffMin = (now.getTime() - callDate.getTime()) / 60000;
+    if (diffMin < -60) diffMin += 1440; // yesterday
+    return diffMin > 3; // older than 3 minutes => Ended
+  }
+
+  let _callsPatching = false;
+  function patchCallsTabRows() {
+    if (_callsPatching) return;
+    const wrap = document.getElementById("calls-list");
+    if (!wrap) return;
+    _callsPatching = true;
+    try {
+      callsObs.disconnect();
+      const rows = wrap.querySelectorAll(".chat-row");
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const btn = r.querySelector("button");
+        const titleEl = r.querySelector("strong");
+        const subEl = r.querySelector(".sub-txt");
+        if (!btn || !subEl) continue;
+        const rowKey = "callrow_" + ((titleEl ? titleEl.textContent.trim() : "") + "_" + subEl.textContent.trim()).replace(/\s+/g, "_");
+        const isDecl = declinedCallIds.has(rowKey);
+        const isEnd = endedCallIds.has(rowKey) || isCallTimeStale(subEl.textContent);
+        if (isDecl || isEnd) {
+          btn.textContent = isDecl ? "Declined" : "Ended";
+          btn.disabled = true;
+          btn.classList.add("vc-call-history-ended");
+          if (isDecl) btn.classList.add("declined");
+          btn.classList.remove("btn-primary");
+        }
+      }
+    } finally {
+      callsObs.observe(wrap, { childList: true });
+      _callsPatching = false;
+    }
+  }
+
+  const callsObs = new MutationObserver(() => requestAnimationFrame(patchCallsTabRows));
+  function attachCallsObserver() {
+    const wrap = document.getElementById("calls-list");
+    if (wrap) {
+      callsObs.observe(wrap, { childList: true });
+      patchCallsTabRows();
+    } else {
+      setTimeout(attachCallsObserver, 400);
+    }
+  }
+  attachCallsObserver();
+
+  document.addEventListener("click", (ev) => {
+    const t = ev.target && ev.target.closest ? ev.target : null;
+    if (t && t.closest("#btn-c-end")) {
+      setTimeout(patchCallsTabRows, 250);
+    }
+  }, true);
 })();
