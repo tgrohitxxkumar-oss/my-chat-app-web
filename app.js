@@ -877,10 +877,16 @@ function renderMessages() {
   if (pin) { pinBar.classList.remove("hidden"); pinBar.textContent = "Pinned: " + (pin.text || "Media"); }
   else pinBar.classList.add("hidden");
 
+  const isPersonalChat = Boolean(currentPeer) || String(currentChatId || "").startsWith("saved_") || String(currentChatId || "").includes("__");
   const feed = document.getElementById("room-feed");
   feed.innerHTML = "";
+  let prevSenderUid = null;
+
   currentMessages.forEach((m) => {
     const mine = m.sender_uid === fbUser?.uid;
+    const showSenderName = !mine && !isPersonalChat && m.sender_uid !== prevSenderUid;
+    prevSenderUid = m.sender_uid;
+
     const card = document.createElement("div");
     card.className = "msg-card" + (mine ? " mine" : "") + (searchMatches[searchCursor] === m.id ? " match" : "");
     card.dataset.mid = m.id;
@@ -905,10 +911,11 @@ function renderMessages() {
       ? `<div class="vc-call-card"><span class="vc-call-card-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><div><strong style="font-size:13.5px;display:block;">${callSig.call_type === "video" ? "Video Call" : "Voice Call"}</strong><span class="sub-txt" style="font-size:11.5px;">${mine ? "Started call" : "Incoming call"}</span></div><button type="button" class="vc-call-join-btn">Join</button></div>`
       : (m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : "");
 
-    // Sender name above (only for other users); Time, edited & seen ticks BELOW text/photo/video
-    const topMeta = mine
-      ? ""
-      : `<div class="m-meta" style="margin-bottom:4px;"><span>${esc(m.sender_name || "Guest")}</span></div>`;
+    // Hide repeated sender names in 1:1 chats & consecutive group messages;
+    // Always show time, edited & seen ticks BELOW text/photo/video media
+    const topMeta = showSenderName
+      ? `<div class="m-meta" style="margin-bottom:4px;font-weight:600;color:#2563eb;"><span>${esc(m.sender_name || "Guest")}</span></div>`
+      : "";
     const bottomMeta = `<div class="m-meta m-meta-bottom">${m.is_edited ? `<span>edited •</span>` : ""}<span>${fmtTime(m.created_at)}</span>${mine ? `<span>${tickText(m)}</span>` : ""}</div>`;
 
     card.innerHTML = `
@@ -1405,7 +1412,6 @@ async function startCall(roomId, title, type = "video", isJoining = false, notif
       host_name: callerName,
       status: "live"
     });
-    // Also send instant real-time call signal into chat so receiver ALWAYS rings via chat_new_msg + app_state!
     const targetChat = notifyChatId || currentChatId;
     if (targetChat && fbUser) {
       socket.emit("chat_send", {
