@@ -884,8 +884,36 @@ body::after {
   width: 100%;
   text-align: center !important;
 }
-/* Fix Archived Chats overlap and Channels chip clipping */
-.search-strip { position: relative; flex-shrink: 0; }
-#chat-list { margin-top: 8px; }
-#folder-bar, .folder-bar { gap: 5px; overflow-x: auto; scrollbar-width: none; padding-right: 12px; }
-.fchip { padding: 6px 10px; font-size: 12px; flex-shrink: 0; white-space: nowrap; }
+
+/* Fix Chats top card overlap & folder chips clipping */
+.search-strip {
+  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 3 !important;
+  margin: 8px 12px 6px !important;
+  padding: 12px !important;
+  gap: 8px !important;
+  box-shadow: 0 10px 24px rgba(29, 60, 148, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+.folder-bar {
+  display: flex !important;
+  gap: 4px !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  padding: 3px 6px !important;
+  -webkit-overflow-scrolling: touch;
+}
+.fchip {
+  flex: 0 0 auto !important;
+  padding: 5px 9px !important;
+  font-size: 11.5px !important;
+  white-space: nowrap !important;
+}
+.scroll-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  position: relative !important;
+  z-index: 1 !important;
+  overflow-y: auto !important;
+  padding: 8px 12px calc(86px + env(safe-area-inset-bottom)) !important;
+}
