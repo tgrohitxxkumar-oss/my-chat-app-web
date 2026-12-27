@@ -40,6 +40,15 @@ let searchCursor = -1;
 let replyCtx = null;
 let editCtx = null;
 
+// Render signatures to prevent unnecessary DOM wipes & UI jumping/flicker
+let _lastFoldersKey = "";
+let _lastChatsKey = "";
+let _lastContactsKey = "";
+let _lastCallsKey = "";
+let _lastUpdatesKey = "";
+let _renderedChatId = null;
+let _forceScrollNext = false;
+
 let croppedAvatar = "";
 let removePhotoFlag = false;
 let rawPhotoImg = null;
@@ -193,6 +202,7 @@ function ensureUiStyles() {
     .vc-call-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(37,99,235,0.12);border:1px solid rgba(59,130,246,0.28);margin-top:2px;}
     .vc-call-card-ico{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
     .vc-call-join-btn{margin-left:auto;padding:6px 12px;border:none;border-radius:999px;background:#22c55e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;}
+    #room-feed{overflow-anchor:auto;scroll-behavior:auto;}
   `;
   document.head.appendChild(st);
 }
@@ -269,10 +279,6 @@ function showIncomingCall(c) {
   );
 }
 
-// 3-Way Incoming Call Detection:
-// 1. chat_new_msg (instant inside open chat)
-// 2. store.callHistory (across all screens via app_state)
-// 3. store.chatSummaries (across all screens via app_state, clock-skew safe!)
 function seedInitialCallKeys(next) {
   if (appStateHydrated) return;
   if (Array.isArray(next.callHistory)) {
@@ -400,6 +406,10 @@ document.querySelectorAll(".bnav").forEach((b) => {
     currentTab = b.dataset.tab;
     document.querySelectorAll(".bnav").forEach((x) => x.classList.toggle("active", x === b));
     openScreen("view-" + currentTab, true);
+    if (currentTab === "chats") { renderFolders(); renderChats(); }
+    if (currentTab === "calls") renderCalls();
+    if (currentTab === "updates") renderUpdates();
+    if (currentTab === "contacts") renderContacts();
     if (currentTab === "profile") renderProfile();
   };
 });
@@ -501,26 +511,31 @@ socket.on("profile_ready", (p) => {
   if (!p) return;
   me = p;
   rememberAccount(p);
-  if (currentTab === "profile") renderProfile();
+  if (currentTab === "profile" && !currentChatId) renderProfile();
 });
 
 socket.on("app_state", (next) => {
   const wasHydrated = appStateHydrated;
   seedInitialCallKeys(next);
   store = { ...store, ...next };
+  // Zero-flicker: only update currently visible tab (plus chat unread badge)
   renderFolders();
   renderChats();
-  renderCalls();
-  renderUpdates();
-  renderContacts();
+  if (!currentChatId) {
+    if (currentTab === "calls") renderCalls();
+    else if (currentTab === "updates") renderUpdates();
+    else if (currentTab === "contacts") renderContacts();
+  }
   if (wasHydrated) checkIncomingCallsFromState(next);
-  if (currentTab === "profile") renderProfile();
-  if (currentTab === "settings") renderSettings();
   if (currentPeer) {
     const fresh = store.users.find((u) => u.uid === currentPeer.uid);
     if (fresh) {
+      const nextSub = fresh.is_online ? "online" : fmtLastSeen(fresh.last_seen);
+      const subEl = document.getElementById("room-sub");
+      if (subEl && subEl.textContent !== nextSub && subEl.textContent !== "typing..." && subEl.textContent !== "recording...") {
+        subEl.textContent = nextSub;
+      }
       currentPeer = fresh;
-      document.getElementById("room-sub").textContent = fresh.is_online ? "online" : fmtLastSeen(fresh.last_seen);
     }
   }
 });
@@ -549,6 +564,7 @@ socket.on("chat_new_msg", (msg) => {
       currentMessages[idx] = msg;
     } else if (!currentMessages.some((m) => m.id === msg.id)) {
       currentMessages.push(msg);
+      if (!fromOther) _forceScrollNext = true;
     }
     renderMessages();
     if (fromOther && document.visibilityState === "visible" && fbUser) {
@@ -598,13 +614,16 @@ function getMeta(cid) { return store.chatMeta.find((m) => m.owner_uid === fbUser
 
 function renderFolders() {
   const bar = document.getElementById("folder-bar");
+  if (!bar) return;
+  if (_lastFoldersKey === activeFolder && bar.children.length > 0) return;
+  _lastFoldersKey = activeFolder;
   bar.innerHTML = "";
   ["all", "unread", "personal", "groups", "channels", "hidden"].forEach((f) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "fchip" + (activeFolder === f ? " active" : "");
     b.textContent = f[0].toUpperCase() + f.slice(1);
-    b.onclick = () => { activeFolder = f; renderFolders(); renderChats(); };
+    b.onclick = () => { activeFolder = f; renderFolders(); renderChats(true); };
     bar.appendChild(b);
   });
 }
@@ -636,11 +655,13 @@ function getChatSummary(cid) {
   return (store.chatSummaries && store.chatSummaries[cid]) || {};
 }
 
-function renderChats() {
+function renderChats(force = false) {
   if (!fbUser) return;
   const q = document.getElementById("chat-search").value.trim().toLowerCase();
   const all = getConversations();
-  document.getElementById("archive-count").textContent = all.filter((c) => getMeta(c.id).archived).length;
+  const archCount = all.filter((c) => getMeta(c.id).archived).length;
+  const archEl = document.getElementById("archive-count");
+  if (archEl && archEl.textContent !== String(archCount)) archEl.textContent = archCount;
 
   let totalUnread = 0;
   const list = all.filter((c) => {
@@ -658,7 +679,8 @@ function renderChats() {
   });
 
   const pill = document.getElementById("nav-unread-badge");
-  pill.textContent = totalUnread > 99 ? "99+" : totalUnread;
+  const pillTxt = totalUnread > 99 ? "99+" : String(totalUnread);
+  if (pill.textContent !== pillTxt) pill.textContent = pillTxt;
   pill.classList.toggle("hidden", totalUnread === 0);
 
   list.sort((a, b) => {
@@ -669,8 +691,18 @@ function renderChats() {
     return tb - ta;
   });
 
+  // Skip DOM rebuild when nothing actually changed (prevents list flicker & scroll jump!)
+  const sigKey = activeFolder + "|" + q + "|" + list.map((c) => {
+    const m = getMeta(c.id);
+    const sum = getChatSummary(c.id);
+    return `${c.id}:${c.title}:${c.online ? 1 : 0}:${m.pinned ? 1 : 0}:${m.draft || ""}:${sum.last_at || ""}:${sum.last_text || ""}:${sum.unread_count || 0}`;
+  }).join("~");
+  if (!force && sigKey === _lastChatsKey) return;
+  _lastChatsKey = sigKey;
+
   const wrap = document.getElementById("chat-list");
-  wrap.innerHTML = "";
+  const prevScroll = wrap.scrollTop;
+  const frag = document.createDocumentFragment();
   list.forEach((c) => {
     const m = getMeta(c.id);
     const sum = getChatSummary(c.id);
@@ -699,19 +731,25 @@ function renderChats() {
       if (m.unread) socket.emit("chat_meta_update", { owner_uid: fbUser.uid, chat_id: c.id, patch: { unread: false } });
       openChatRoom(c);
     };
-    wrap.appendChild(row);
+    frag.appendChild(row);
   });
+  wrap.innerHTML = "";
+  wrap.appendChild(frag);
+  wrap.scrollTop = prevScroll;
 }
 
-document.getElementById("chat-search").oninput = renderChats;
-document.getElementById("btn-archived-toggle").onclick = () => { activeFolder = activeFolder === "archived" ? "all" : "archived"; renderChats(); };
+document.getElementById("chat-search").oninput = () => renderChats(true);
+document.getElementById("btn-archived-toggle").onclick = () => { activeFolder = activeFolder === "archived" ? "all" : "archived"; renderChats(true); };
 document.getElementById("btn-open-saved").onclick = () => { if (fbUser) openChatRoom({ id: "saved_" + fbUser.uid, title: "Saved Messages", sub: "Notes", isSaved: true }); };
-document.getElementById("btn-fab-new").onclick = () => { currentTab = "contacts"; document.querySelectorAll(".bnav").forEach((x) => x.classList.toggle("active", x.dataset.tab === "contacts")); openScreen("view-contacts", true); };
+document.getElementById("btn-fab-new").onclick = () => { currentTab = "contacts"; document.querySelectorAll(".bnav").forEach((x) => x.classList.toggle("active", x.dataset.tab === "contacts")); openScreen("view-contacts", true); renderContacts(); };
 document.getElementById("btn-fab-cam").onclick = () => { if (fbUser) openChatRoom({ id: "saved_" + fbUser.uid, title: "Saved Messages", sub: "Notes", isSaved: true }); document.getElementById("chat-attach-input").click(); };
 
 function openChatRoom(conv) {
   currentChatId = conv.id;
   currentPeer = conv.peer || null;
+  _renderedChatId = null;
+  _forceScrollNext = true;
+  currentMessages = [];
   replyCtx = null; editCtx = null;
   document.getElementById("room-reply-bar").classList.add("hidden");
   document.getElementById("room-menu-pop").classList.add("hidden");
@@ -726,6 +764,7 @@ function openChatRoom(conv) {
   inp.value = getMeta(conv.id).draft || "";
   syncMicSend();
 
+  document.getElementById("room-feed").innerHTML = "";
   openScreen("view-chat-room", false);
   socket.emit("chat_join", { chat_id: conv.id, viewer_uid: fbUser.uid });
   socket.emit("chat_mark_read", { chat_id: conv.id, viewer_uid: fbUser.uid });
@@ -735,8 +774,9 @@ document.getElementById("btn-chat-back").onclick = () => {
   if (currentChatId && fbUser) {
     socket.emit("chat_meta_update", { owner_uid: fbUser.uid, chat_id: currentChatId, patch: { draft: document.getElementById("chat-text-input").value } });
   }
-  currentChatId = null; currentPeer = null;
+  currentChatId = null; currentPeer = null; _renderedChatId = null;
   openScreen("view-" + currentTab, true);
+  if (currentTab === "chats") renderChats();
 };
 
 document.getElementById("room-head-info").onclick = () => {
@@ -783,6 +823,7 @@ document.getElementById("btn-smart-action").onclick = async () => {
         pending: true
       };
       currentMessages.push(optimisticMsg);
+      _forceScrollNext = true;
       if (!store.chatSummaries) store.chatSummaries = {};
       store.chatSummaries[currentChatId] = {
         last_at: nowIso,
@@ -792,8 +833,6 @@ document.getElementById("btn-smart-action").onclick = async () => {
       };
       renderMessages();
       renderChats();
-      const feedEl = document.getElementById("room-feed");
-      if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
 
       socket.emit("chat_send", {
         chat_id: currentChatId, sender_uid: fbUser.uid, sender_name: me?.display_name || "Guest",
@@ -870,6 +909,67 @@ function tickText(m) {
   return `<span title="Sent" style="display:inline-flex;align-items:center;vertical-align:middle;opacity:0.82;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
 }
 
+function buildMsgInnerHtml(m, mine, showSenderName) {
+  let innerMedia = "";
+  if (m.media_url && m.media_type === "image") innerMedia = `<img class="m-img" src="${esc(m.media_url)}" alt="">`;
+  else if (m.media_url && m.media_type === "video") innerMedia = `<video class="m-img" src="${esc(m.media_url)}" controls playsinline></video>`;
+  else if (m.media_url && m.media_type === "audio") innerMedia = `<audio src="${esc(m.media_url)}" controls></audio>`;
+
+  const uploadOverlay = m.uploading
+    ? `<div class="vc-upload-badge"><svg class="vc-spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span>Uploading...</span></div>`
+    : "";
+  const mediaHtml = innerMedia ? `<div class="vc-media-wrap">${innerMedia}${uploadOverlay}</div>` : "";
+
+  const rx = m.reactions || {};
+  const rxHtml = Object.keys(rx).filter((k) => (rx[k] || []).length > 0).map((k) =>
+    `<button type="button" class="rx-pill" data-k="${esc(k)}">${rxSvg(k)}<span>${rx[k].length}</span></button>`
+  ).join("");
+
+  const callSig = parseCallSignal(m.text);
+  const bodyHtml = callSig
+    ? `<div class="vc-call-card"><span class="vc-call-card-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><div><strong style="font-size:13.5px;display:block;">${callSig.call_type === "video" ? "Video Call" : "Voice Call"}</strong><span class="sub-txt" style="font-size:11.5px;">${mine ? "Started call" : "Incoming call"}</span></div><button type="button" class="vc-call-join-btn">Join</button></div>`
+    : (m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : "");
+
+  const topMeta = showSenderName
+    ? `<div class="m-meta" style="margin-bottom:4px;font-weight:600;color:#2563eb;"><span>${esc(m.sender_name || "Guest")}</span></div>`
+    : "";
+  const bottomMeta = `<div class="m-meta m-meta-bottom">${m.is_edited ? `<span>edited •</span>` : ""}<span>${fmtTime(m.created_at)}</span>${mine ? `<span>${tickText(m)}</span>` : ""}</div>`;
+
+  return {
+    html: `${topMeta}${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}${bodyHtml}${mediaHtml}${bottomMeta}${rxHtml ? `<div class="m-rx">${rxHtml}</div>` : ""}`,
+    callSig,
+    bottomMetaInner: `${m.is_edited ? `<span>edited •</span>` : ""}<span>${fmtTime(m.created_at)}</span>${mine ? `<span>${tickText(m)}</span>` : ""}`,
+    rxHtml
+  };
+}
+
+function bindMsgCardEvents(card, m, callSig) {
+  if (callSig) {
+    const jb = card.querySelector(".vc-call-join-btn");
+    if (jb) jb.onclick = (ev) => { ev.stopPropagation(); startCall(callSig.room_id, callSig.host_name || "Call", callSig.call_type, true); };
+  }
+  card.querySelectorAll(".rx-pill").forEach((b) => {
+    b.onclick = () => socket.emit("msg_react", { message_id: m.id, chat_id: currentChatId, uid: fbUser.uid, react_key: b.dataset.k });
+  });
+  if (!card._vcBound) {
+    card._vcBound = true;
+    let t = null;
+    card.addEventListener("touchstart", () => {
+      const latest = currentMessages.find((x) => String(x.id) === card.dataset.mid) || m;
+      t = setTimeout(() => { try { window.getSelection()?.removeAllRanges(); } catch {} openMsgActions(latest); }, 380);
+    }, { passive: true });
+    card.addEventListener("touchend", () => clearTimeout(t));
+    card.addEventListener("touchmove", () => clearTimeout(t), { passive: true });
+    card.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      try { window.getSelection()?.removeAllRanges(); } catch {}
+      const latest = currentMessages.find((x) => String(x.id) === card.dataset.mid) || m;
+      openMsgActions(latest);
+    });
+  }
+}
+
+// Smooth in-place keyed DOM diffing: NEVER reloads images, NEVER jumps scroll!
 function renderMessages() {
   ensureUiStyles();
   const pin = currentMessages.find((m) => m.is_pinned);
@@ -877,74 +977,90 @@ function renderMessages() {
   if (pin) { pinBar.classList.remove("hidden"); pinBar.textContent = "Pinned: " + (pin.text || "Media"); }
   else pinBar.classList.add("hidden");
 
-  const isPersonalChat = Boolean(currentPeer) || String(currentChatId || "").startsWith("saved_") || String(currentChatId || "").includes("__");
   const feed = document.getElementById("room-feed");
-  feed.innerHTML = "";
+  const nearBottom = _forceScrollNext || (feed.scrollHeight - feed.scrollTop - feed.clientHeight < 150);
+  const isPersonalChat = Boolean(currentPeer) || String(currentChatId || "").startsWith("saved_") || String(currentChatId || "").includes("__");
+
+  if (_renderedChatId !== currentChatId) {
+    feed.innerHTML = "";
+    _renderedChatId = currentChatId;
+  }
+
+  const existing = new Map();
+  Array.from(feed.children).forEach((el) => {
+    if (el.dataset && el.dataset.mid) existing.set(el.dataset.mid, el);
+  });
+
+  const liveIds = new Set();
   let prevSenderUid = null;
 
   currentMessages.forEach((m) => {
+    const mid = String(m.id);
+    liveIds.add(mid);
     const mine = m.sender_uid === fbUser?.uid;
     const showSenderName = !mine && !isPersonalChat && m.sender_uid !== prevSenderUid;
     prevSenderUid = m.sender_uid;
 
-    const card = document.createElement("div");
-    card.className = "msg-card" + (mine ? " mine" : "") + (searchMatches[searchCursor] === m.id ? " match" : "");
-    card.dataset.mid = m.id;
+    const isMatch = searchMatches[searchCursor] === m.id;
+    const existingEl = existing.get(mid);
 
-    let innerMedia = "";
-    if (m.media_url && m.media_type === "image") innerMedia = `<img class="m-img" src="${esc(m.media_url)}" alt="">`;
-    else if (m.media_url && m.media_type === "video") innerMedia = `<video class="m-img" src="${esc(m.media_url)}" controls playsinline></video>`;
-    else if (m.media_url && m.media_type === "audio") innerMedia = `<audio src="${esc(m.media_url)}" controls></audio>`;
+    const metaSig = `${m.is_edited ? 1 : 0}|${m.uploading ? 1 : 0}|${m.pending ? 1 : 0}|${(m.delivered_to || []).length}|${(m.read_by || []).length}|${JSON.stringify(m.reactions || {})}|${m.text || ""}|${m.media_url || ""}|${isMatch ? 1 : 0}`;
 
-    const uploadOverlay = m.uploading
-      ? `<div class="vc-upload-badge"><svg class="vc-spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span>Uploading...</span></div>`
-      : "";
-    const mediaHtml = innerMedia ? `<div class="vc-media-wrap">${innerMedia}${uploadOverlay}</div>` : "";
+    if (existingEl) {
+      if (existingEl._vcSig === metaSig) return;
+      existingEl.classList.toggle("match", isMatch);
 
-    const rx = m.reactions || {};
-    const rxHtml = Object.keys(rx).filter((k) => (rx[k] || []).length > 0).map((k) =>
-      `<button type="button" class="rx-pill" data-k="${esc(k)}">${rxSvg(k)}<span>${rx[k].length}</span></button>`
-    ).join("");
+      // Update ONLY bottom metadata (time/tick/edited) & reactions if text/media didn't change
+      const sameContent = existingEl._vcText === (m.text || "") && existingEl._vcMedia === (m.media_url || "") && existingEl._vcUp === Boolean(m.uploading);
+      if (sameContent) {
+        const built = buildMsgInnerHtml(m, mine, showSenderName);
+        const bm = existingEl.querySelector(".m-meta-bottom");
+        if (bm) bm.innerHTML = built.bottomMetaInner;
+        let rxBox = existingEl.querySelector(".m-rx");
+        if (built.rxHtml) {
+          if (!rxBox) { rxBox = document.createElement("div"); rxBox.className = "m-rx"; existingEl.appendChild(rxBox); }
+          rxBox.innerHTML = built.rxHtml;
+          rxBox.querySelectorAll(".rx-pill").forEach((b) => {
+            b.onclick = () => socket.emit("msg_react", { message_id: m.id, chat_id: currentChatId, uid: fbUser.uid, react_key: b.dataset.k });
+          });
+        } else if (rxBox) {
+          rxBox.remove();
+        }
+        existingEl._vcSig = metaSig;
+        return;
+      }
 
-    const callSig = parseCallSignal(m.text);
-    const bodyHtml = callSig
-      ? `<div class="vc-call-card"><span class="vc-call-card-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><div><strong style="font-size:13.5px;display:block;">${callSig.call_type === "video" ? "Video Call" : "Voice Call"}</strong><span class="sub-txt" style="font-size:11.5px;">${mine ? "Started call" : "Incoming call"}</span></div><button type="button" class="vc-call-join-btn">Join</button></div>`
-      : (m.text ? `<div class="m-body">${formatRich(m.text)}</div>` : "");
-
-    // Hide repeated sender names in 1:1 chats & consecutive group messages;
-    // Always show time, edited & seen ticks BELOW text/photo/video media
-    const topMeta = showSenderName
-      ? `<div class="m-meta" style="margin-bottom:4px;font-weight:600;color:#2563eb;"><span>${esc(m.sender_name || "Guest")}</span></div>`
-      : "";
-    const bottomMeta = `<div class="m-meta m-meta-bottom">${m.is_edited ? `<span>edited •</span>` : ""}<span>${fmtTime(m.created_at)}</span>${mine ? `<span>${tickText(m)}</span>` : ""}</div>`;
-
-    card.innerHTML = `
-      ${topMeta}
-      ${m.reply_preview ? `<div class="sub-txt">${esc(m.reply_preview)}</div>` : ""}
-      ${bodyHtml}
-      ${mediaHtml}
-      ${bottomMeta}
-      ${rxHtml ? `<div class="m-rx">${rxHtml}</div>` : ""}
-    `;
-
-    if (callSig) {
-      const jb = card.querySelector(".vc-call-join-btn");
-      if (jb) jb.onclick = (ev) => { ev.stopPropagation(); startCall(callSig.room_id, callSig.host_name || "Call", callSig.call_type, true); };
+      const built = buildMsgInnerHtml(m, mine, showSenderName);
+      existingEl.innerHTML = built.html;
+      existingEl._vcSig = metaSig;
+      existingEl._vcText = m.text || "";
+      existingEl._vcMedia = m.media_url || "";
+      existingEl._vcUp = Boolean(m.uploading);
+      bindMsgCardEvents(existingEl, m, built.callSig);
+      return;
     }
 
-    card.querySelectorAll(".rx-pill").forEach((b) => {
-      b.onclick = () => socket.emit("msg_react", { message_id: m.id, chat_id: currentChatId, uid: fbUser.uid, react_key: b.dataset.k });
-    });
-
-    let t = null;
-    card.addEventListener("touchstart", () => { t = setTimeout(() => { try { window.getSelection()?.removeAllRanges(); } catch {} openMsgActions(m); }, 380); }, { passive: true });
-    card.addEventListener("touchend", () => clearTimeout(t));
-    card.addEventListener("touchmove", () => clearTimeout(t), { passive: true });
-    card.addEventListener("contextmenu", (ev) => { ev.preventDefault(); try { window.getSelection()?.removeAllRanges(); } catch {} openMsgActions(m); });
-
+    const card = document.createElement("div");
+    card.className = "msg-card" + (mine ? " mine" : "") + (isMatch ? " match" : "");
+    card.dataset.mid = mid;
+    const built = buildMsgInnerHtml(m, mine, showSenderName);
+    card.innerHTML = built.html;
+    card._vcSig = metaSig;
+    card._vcText = m.text || "";
+    card._vcMedia = m.media_url || "";
+    card._vcUp = Boolean(m.uploading);
+    bindMsgCardEvents(card, m, built.callSig);
     feed.appendChild(card);
   });
-  feed.scrollTop = feed.scrollHeight;
+
+  existing.forEach((el, id) => {
+    if (!liveIds.has(id)) el.remove();
+  });
+
+  if (nearBottom) {
+    feed.scrollTop = feed.scrollHeight;
+  }
+  _forceScrollNext = false;
 }
 
 function openMsgActions(m) {
@@ -1066,6 +1182,7 @@ document.getElementById("chat-attach-input").onchange = async (e) => {
       uploading: true
     };
     currentMessages.push(opt);
+    _forceScrollNext = true;
     renderMessages();
 
     try {
@@ -1351,27 +1468,45 @@ document.getElementById("btn-qr-scan").onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 
-function renderContacts() {
+function renderContacts(force = false) {
   const q = document.getElementById("contact-search").value.trim().toLowerCase();
-  const wrap = document.getElementById("contacts-list"); wrap.innerHTML = "";
-  store.users.filter((u) => u.uid !== fbUser?.uid && (!q || (u.display_name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q) || String(u.perm_id || "").includes(q))).forEach((u) => {
+  const list = store.users.filter((u) => u.uid !== fbUser?.uid && (!q || (u.display_name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q) || String(u.perm_id || "").includes(q)));
+  const sigKey = q + "|" + list.map((u) => `${u.uid}:${u.display_name || ""}:${u.is_online ? 1 : 0}:${u.avatar_url || ""}`).join("~");
+  if (!force && sigKey === _lastContactsKey) return;
+  _lastContactsKey = sigKey;
+
+  const wrap = document.getElementById("contacts-list");
+  const prevScroll = wrap.scrollTop;
+  const frag = document.createDocumentFragment();
+  list.forEach((u) => {
     const nm = u.display_name || u.name || u.username || "Member";
     const row = document.createElement("div"); row.className = "chat-row";
     row.innerHTML = `<div class="avatar">${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="">` : esc(nm[0].toUpperCase())}<span class="sdot ${u.is_online ? "on" : ""}"></span></div><div class="flex-1 min-w-0"><strong>${esc(nm)}</strong><span class="sub-txt">${u.is_online ? "online" : fmtLastSeen(u.last_seen)}</span></div>`;
     row.onclick = () => openChatRoom({ id: pairKey(fbUser.uid, u.uid), title: nm, sub: u.is_online ? "online" : fmtLastSeen(u.last_seen), avatarUrl: u.avatar_url || "", peer: u });
-    wrap.appendChild(row);
+    frag.appendChild(row);
   });
+  wrap.innerHTML = "";
+  wrap.appendChild(frag);
+  wrap.scrollTop = prevScroll;
 }
-document.getElementById("contact-search").oninput = renderContacts;
+document.getElementById("contact-search").oninput = () => renderContacts(true);
 document.getElementById("btn-invite-share").onclick = async () => { try { await navigator.clipboard.writeText(location.origin); toast("Copied"); } catch {} };
 
-function renderUpdates() {
-  const wrap = document.getElementById("updates-list"); wrap.innerHTML = "";
+function renderUpdates(force = false) {
+  const sigKey = (store.statuses || []).map((s) => `${s.id || ""}:${s.caption || ""}:${s.media_url || ""}`).join("~");
+  if (!force && sigKey === _lastUpdatesKey) return;
+  _lastUpdatesKey = sigKey;
+  const wrap = document.getElementById("updates-list");
+  const prevScroll = wrap.scrollTop;
+  const frag = document.createDocumentFragment();
   store.statuses.forEach((s) => {
     const c = document.createElement("div"); c.className = "group-card";
     c.innerHTML = `<strong>${esc(s.user_name)}</strong>${s.media_url ? `<img class="m-img" src="${esc(s.media_url)}" alt="">` : ""}${s.caption ? `<div>${esc(s.caption)}</div>` : ""}`;
-    wrap.appendChild(c);
+    frag.appendChild(c);
   });
+  wrap.innerHTML = "";
+  wrap.appendChild(frag);
+  wrap.scrollTop = prevScroll;
 }
 document.getElementById("btn-add-status").onclick = () => {
   openSheet("Status", (box, close) => {
@@ -1380,14 +1515,22 @@ document.getElementById("btn-add-status").onclick = () => {
   });
 };
 
-function renderCalls() {
-  const wrap = document.getElementById("calls-list"); wrap.innerHTML = "";
+function renderCalls(force = false) {
+  const sigKey = (store.callHistory || []).map((c) => `${c.room_id || ""}:${c.status || ""}:${c.created_at || ""}`).join("~");
+  if (!force && sigKey === _lastCallsKey) return;
+  _lastCallsKey = sigKey;
+  const wrap = document.getElementById("calls-list");
+  const prevScroll = wrap.scrollTop;
+  const frag = document.createDocumentFragment();
   store.callHistory.forEach((c) => {
     const r = document.createElement("div"); r.className = "chat-row";
     r.innerHTML = `<div class="avatar">C</div><div class="flex-1"><strong>${esc(c.title)}</strong><span class="sub-txt">${esc(c.visibility)} • ${fmtTime(c.created_at)}</span></div><button type="button" class="btn btn-primary xs">Join</button>`;
     r.querySelector("button").onclick = () => startCall(c.room_id, c.title, c.call_type, true);
-    wrap.appendChild(r);
+    frag.appendChild(r);
   });
+  wrap.innerHTML = "";
+  wrap.appendChild(frag);
+  wrap.scrollTop = prevScroll;
 }
 document.getElementById("btn-call-quick-start").onclick = () => document.getElementById("btn-open-creator").click();
 document.getElementById("btn-call-quick-link").onclick = async () => { try { await navigator.clipboard.writeText(location.origin); toast("Copied"); } catch {} };
