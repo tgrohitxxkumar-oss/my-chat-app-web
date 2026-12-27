@@ -250,6 +250,7 @@
     const mediaSrcs = [];
     const linkItems = [];
     const audioSrcs = [];
+    const fileItems = [];
     if (feed) {
       feed.querySelectorAll("img.m-img").forEach((img) => {
         if (img.src) mediaSrcs.push({ type: "image", src: img.src });
@@ -261,7 +262,13 @@
         if (aud.src) audioSrcs.push(aud.src);
       });
       feed.querySelectorAll(".m-body a[href]").forEach((a) => {
-        linkItems.push(a.href);
+        const href = a.href || "";
+        const label = (a.textContent || "").trim() || href.split("/").pop() || "File";
+        if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|zip|rar|txt|csv)(\?|#|$)/i.test(href)) {
+          fileItems.push({ url: href, name: label });
+        } else {
+          linkItems.push(href);
+        }
       });
     }
 
@@ -376,7 +383,13 @@
           '<div class="tgp-list-row"><audio src="' + esc(src) + '" controls style="width:100%;"></audio></div>'
         ).join("");
       } else if (tab === "files") {
-        panel.innerHTML = '<div class="tgp-empty">No shared files yet</div>';
+        if (!fileItems.length) { panel.innerHTML = '<div class="tgp-empty">No shared files yet</div>'; return; }
+        panel.innerHTML = fileItems.map((fi) =>
+          '<div class="tgp-list-row" data-url="' + esc(fi.url) + '"><div style="width:38px;height:38px;border-radius:10px;background:#dbeafe;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;color:#1d4ed8;flex-shrink:0;">FILE</div><div style="min-width:0;flex:1;font-size:13.5px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(fi.name) + '</div></div>'
+        ).join("");
+        panel.querySelectorAll(".tgp-list-row[data-url]").forEach((r) => {
+          r.onclick = () => window.open(r.dataset.url, "_blank", "noopener");
+        });
       } else if (tab === "groups") {
         panel.innerHTML =
           '<div class="tgp-list-row" id="tgp-create-grp" style="color:#2563eb;font-weight:600;">' +
@@ -581,6 +594,13 @@
         const btn = r.querySelector("button");
         const titleEl = r.querySelector("strong");
         const subEl = r.querySelector(".sub-txt");
+        const avEl = r.querySelector(".avatar");
+        if (avEl && titleEl && !avEl.querySelector("img") && avEl.textContent.trim() === "C") {
+          const tName = titleEl.textContent.trim();
+          if (tName && tName[0].toUpperCase() !== "C") {
+            avEl.textContent = tName[0].toUpperCase();
+          }
+        }
         if (!btn || !subEl) continue;
         const rowKey = "callrow_" + ((titleEl ? titleEl.textContent.trim() : "") + "_" + subEl.textContent.trim()).replace(/\s+/g, "_");
         const isDecl = declinedCallIds.has(rowKey);
@@ -638,4 +658,21 @@
     syncArchiveScroll();
   }
   attachArchiveScrollListener();
+
+  // --- 10. Highlight "online" status in #room-sub ---
+  function attachRoomStatusObserver() {
+    const sub = document.getElementById("room-sub");
+    if (!sub) {
+      setTimeout(attachRoomStatusObserver, 400);
+      return;
+    }
+    const syncSubColor = () => {
+      const txt = (sub.textContent || "").trim().toLowerCase();
+      sub.style.color = txt === "online" ? "#16a34a" : "#64748b";
+    };
+    const subObs = new MutationObserver(syncSubColor);
+    subObs.observe(sub, { childList: true, characterData: true, subtree: true });
+    syncSubColor();
+  }
+  attachRoomStatusObserver();
 })();
