@@ -1,0 +1,366 @@
+/* === VeloChat v5 UI Polish, Contrast, Lightbox & Telegram Profile === */
+
+/* Outgoing blue bubble text contrast */
+.msg-card.mine {
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  padding: 8px 12px 7px !important;
+}
+.msg-card.mine .m-body,
+.msg-card.mine .m-body strong,
+.msg-card.mine .m-body em,
+.msg-card.mine .m-body span:not(.spoiler) {
+  color: #ffffff !important;
+}
+.msg-card.mine .m-body a {
+  color: #e0f2fe !important;
+  text-decoration: underline !important;
+}
+.msg-card.mine .sub-txt,
+.msg-card.mine .m-reply-prev {
+  color: rgba(255, 255, 255, 0.90) !important;
+  background: rgba(255, 255, 255, 0.17) !important;
+  border-left: 3px solid rgba(255, 255, 255, 0.78) !important;
+  padding: 4px 8px !important;
+  border-radius: 6px !important;
+  margin-bottom: 4px !important;
+  font-size: 12px !important;
+}
+.msg-card:not(.mine) .m-reply-prev {
+  color: #475569 !important;
+  background: rgba(37, 99, 235, 0.08) !important;
+  border-left: 3px solid #2563eb !important;
+  padding: 4px 8px !important;
+  border-radius: 6px !important;
+  margin-bottom: 4px !important;
+  font-size: 12px !important;
+}
+.msg-card.mine .m-meta,
+.msg-card.mine .m-meta-bottom {
+  color: rgba(255, 255, 255, 0.90) !important;
+  opacity: 1 !important;
+}
+.msg-card:not(.mine) .m-meta-bottom {
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+
+/* Crisp double ticks on white & blue bubbles */
+.msg-card.mine .m-meta-bottom span[title="Seen"] {
+  color: #7dd3fc !important;
+  filter: drop-shadow(0 0 2px rgba(125, 211, 252, 0.6));
+}
+.msg-card.mine .m-meta-bottom span[title="Delivered"],
+.msg-card.mine .m-meta-bottom span[title="Sent"] {
+  color: rgba(255, 255, 255, 0.92) !important;
+  opacity: 1 !important;
+}
+.msg-card:not(.mine) .m-meta-bottom span[title="Seen"] {
+  color: #0284c7 !important;
+}
+.m-meta-bottom svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Tight edge-to-edge photo/video bubbles (no chunky borders) */
+.msg-card.has-media {
+  padding: 3px !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  border-radius: 16px !important;
+}
+.msg-card.has-media .vc-media-wrap {
+  border-radius: 13px !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  position: relative;
+}
+.msg-card.has-media .m-img {
+  border-radius: 13px !important;
+  width: 100% !important;
+  max-width: 280px !important;
+  max-height: 360px !important;
+  object-fit: cover !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  cursor: zoom-in !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+}
+.msg-card.has-media .m-body { padding: 6px 9px 2px !important; }
+.msg-card.has-media .m-meta:not(.m-meta-bottom) { padding: 4px 9px 2px !important; margin-bottom: 2px !important; }
+.msg-card.has-media .m-meta-bottom { padding: 4px 9px 4px !important; margin-top: 0 !important; }
+.msg-card.has-media .m-rx { padding: 0 7px 5px !important; margin-top: 2px !important; }
+
+/* Rich colorful animated reaction pills */
+.rx-pill {
+  border: 1px solid rgba(37, 99, 235, 0.14) !important;
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  transition: transform 160ms ease, background 160ms ease;
+}
+.rx-pill[data-k="thumb"] { background: rgba(59, 130, 246, 0.16) !important; border-color: rgba(59, 130, 246, 0.38) !important; color: #1d4ed8 !important; }
+.rx-pill[data-k="heart"] { background: rgba(244, 63, 94, 0.16) !important; border-color: rgba(244, 63, 94, 0.38) !important; color: #be123c !important; }
+.rx-pill[data-k="star"]  { background: rgba(245, 158, 11, 0.19) !important; border-color: rgba(245, 158, 11, 0.42) !important; color: #b45309 !important; }
+.rx-pill[data-k="check"] { background: rgba(34, 197, 94, 0.17) !important; border-color: rgba(34, 197, 94, 0.38) !important; color: #15803d !important; }
+.rx-pill[data-k="bolt"]  { background: rgba(249, 115, 22, 0.18) !important; border-color: rgba(249, 115, 22, 0.42) !important; color: #c2410c !important; }
+.msg-card.mine .rx-pill {
+  background: rgba(255, 255, 255, 0.25) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+}
+.rx-pill:active { transform: scale(1.16); }
+
+/* High-contrast call cards (active / ended / declined) */
+.vc-call-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  min-width: 215px;
+}
+.msg-card.mine .vc-call-card {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+}
+.msg-card.mine .vc-call-card strong { color: #ffffff !important; }
+.msg-card.mine .vc-call-card .sub-txt {
+  color: rgba(255, 255, 255, 0.90) !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.vc-call-card-ico.ended { background: linear-gradient(135deg, #64748b, #475569) !important; }
+.vc-call-card-ico.declined { background: linear-gradient(135deg, #ef4444, #dc2626) !important; }
+.vc-call-join-btn.is-done,
+.vc-call-join-btn:disabled {
+  background: rgba(100, 116, 139, 0.25) !important;
+  color: #475569 !important;
+  cursor: default !important;
+  pointer-events: none !important;
+}
+.msg-card.mine .vc-call-join-btn.is-done,
+.msg-card.mine .vc-call-join-btn:disabled {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Fullscreen In-App Photo Lightbox */
+#vc-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(8, 12, 22, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#vc-lightbox.hidden { display: none !important; }
+#vc-lb-img {
+  max-width: 100%;
+  max-height: 82dvh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+#vc-lb-top {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 92;
+}
+.vc-lb-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.68);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Telegram-style Fullscreen User Profile View */
+#vc-tg-profile {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: #eff3f8;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+#vc-tg-profile.hidden { display: none !important; }
+.tgp-top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 8px;
+  pointer-events: none;
+}
+.tgp-fab {
+  pointer-events: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tgp-menu {
+  position: fixed;
+  top: calc(58px + env(safe-area-inset-top));
+  right: 14px;
+  z-index: 70;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+  padding: 6px;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+}
+.tgp-menu.hidden { display: none !important; }
+.tgp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  cursor: pointer;
+  text-align: left;
+}
+.tgp-menu-item:hover { background: #f1f5f9; }
+.tgp-menu-item.danger { color: #dc2626; }
+.tgp-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 16px 16px;
+  margin-top: -28px;
+}
+.tgp-avatar {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.28);
+  border: 3px solid #ffffff;
+  cursor: pointer;
+  overflow: hidden;
+}
+.tgp-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tgp-name { margin-top: 12px; font-size: 22px; font-weight: 700; color: #0f172a; text-align: center; }
+.tgp-status { margin-top: 2px; font-size: 13.5px; color: #64748b; }
+.tgp-status.online { color: #16a34a; font-weight: 600; }
+.tgp-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 0 14px;
+  margin-bottom: 12px;
+}
+.tgp-act-btn {
+  background: #ffffff;
+  border: none;
+  border-radius: 14px;
+  padding: 11px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0f172a;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  cursor: pointer;
+}
+.tgp-act-btn:active { transform: scale(0.96); }
+.tgp-card {
+  background: #ffffff;
+  border-radius: 16px;
+  margin: 0 14px 10px;
+  padding: 12px 15px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045);
+}
+.tgp-info-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.tgp-info-main { min-width: 0; flex: 1; }
+.tgp-info-val { font-size: 14.5px; color: #0f172a; word-break: break-word; line-height: 1.38; }
+.tgp-info-lbl { font-size: 12px; color: #64748b; margin-top: 2px; }
+.tgp-qr-btn {
+  width: 38px; height: 38px; border-radius: 10px; border: none; background: #f1f5f9;
+  color: #0f172a; display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+}
+.tgp-contact-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%; border: none; background: transparent;
+  padding: 2px 0; font-size: 14.5px; font-weight: 600; color: #0f172a; cursor: pointer;
+}
+.tgp-tabs {
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px 14px 10px; scrollbar-width: none;
+}
+.tgp-tabs::-webkit-scrollbar { display: none; }
+.tgp-tab {
+  border: none; background: transparent; color: #64748b; font-size: 13.5px; font-weight: 600;
+  padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.tgp-tab.active { background: rgba(37, 99, 235, 0.14); color: #2563eb; }
+.tgp-panel { padding: 0 14px; }
+.tgp-media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; border-radius: 14px; overflow: hidden; }
+.tgp-media-tile { aspect-ratio: 1 / 1; background: #cbd5e1; overflow: hidden; cursor: pointer; }
+.tgp-media-tile img, .tgp-media-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tgp-list-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #ffffff;
+  border-radius: 13px; margin-bottom: 7px; box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04); cursor: pointer;
+}
+.tgp-empty { text-align: center; color: #64748b; font-size: 13px; padding: 24px 12px; }
+
+/* QR Code Dark Modal */
+#vc-peer-qr {
+  position: fixed; inset: 0; z-index: 95; background: #14171f;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+}
+#vc-peer-qr.hidden { display: none !important; }
+.vc-pqr-card {
+  background: #ffffff; border-radius: 26px; padding: 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.vc-pqr-handle { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: #0f172a; text-transform: uppercase; }
