@@ -617,4 +617,25 @@
       setTimeout(patchCallsTabRows, 250);
     }
   }, true);
+
+  // --- 9. Auto-collapse Archived Chats pill while scrolling #chat-list ---
+  function attachArchiveScrollListener() {
+    const list = document.getElementById("chat-list");
+    const btn = document.getElementById("btn-archived-toggle");
+    if (!list || !btn) {
+      setTimeout(attachArchiveScrollListener, 400);
+      return;
+    }
+    if (list.dataset.vcArchScrollBound === "1") return;
+    list.dataset.vcArchScrollBound = "1";
+
+    const syncArchiveScroll = () => {
+      const scrolled = list.scrollTop > 18;
+      btn.classList.toggle("is-scrolled", scrolled);
+    };
+
+    list.addEventListener("scroll", syncArchiveScroll, { passive: true });
+    syncArchiveScroll();
+  }
+  attachArchiveScrollListener();
 })();
