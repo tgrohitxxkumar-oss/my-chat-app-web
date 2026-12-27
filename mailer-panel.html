@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VeloChat Mailer</title>
+<style>
+  :root {
+    --bg: #eef4fb;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --blue: #2563eb;
+    --blue-dark: #1d4ed8;
+    --border: #dbe7f5;
+    --ok-bg: #ecfdf5;
+    --ok-ink: #065f46;
+    --err-bg: #fef2f2;
+    --err-ink: #991b1b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 480px; margin: 0 auto; }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--blue); color: #fff; padding: 14px 16px;
+    border-radius: 16px; margin-bottom: 12px;
+    box-shadow: 0 6px 18px rgba(37,99,235,.22);
+  }
+  .hdr h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 4px 10px;
+    border-radius: 999px; background: rgba(255,255,255,.2); color: #fff;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab {
+    flex: 1; padding: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-weight: 600;
+    border-radius: 12px; cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; margin-bottom: 12px;
+  }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input, textarea {
+    width: 100%; padding: 11px 12px; font-size: 14px;
+    border: 1px solid var(--border); border-radius: 11px;
+    background: #f8fafc; color: var(--ink); outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--blue); background: #fff; }
+  textarea { min-height: 110px; resize: vertical; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .chk input { width: auto; }
+  button.btn {
+    width: 100%; margin-top: 14px; padding: 12px;
+    background: var(--blue); color: #fff; border: none;
+    border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  button.btn:active { background: var(--blue-dark); }
+  button.btn.secondary { background: #e2e8f0; color: var(--ink); }
+  .status {
+    margin-top: 12px; padding: 10px 12px; border-radius: 11px;
+    font-size: 13px; display: none; word-break: break-word;
+  }
+  .status.ok { display: block; background: var(--ok-bg); color: var(--ok-ink); }
+  .status.err { display: block; background: var(--err-bg); color: var(--err-ink); }
+  .hide { display: none; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <h1>VeloChat Mailer</h1>
+    <span class="pill" id="srvPill">Checking...</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="notice">Admin Notice</button>
+    <button class="tab" data-tab="otp">Test OTP</button>
+  </div>
+
+  <div class="card" id="panel-notice">
+    <label for="adminKey">ADMIN_API_KEY</label>
+    <input id="adminKey" type="password" placeholder="Render wali ADMIN_API_KEY daalo">
+    <label class="chk"><input type="checkbox" id="saveKey"> Is phone par yaad rakho (local only)</label>
+
+    <label for="toEmails">To (Emails)</label>
+    <textarea id="toEmails" style="min-height:68px" placeholder="user1@gmail.com, user2@gmail.com"></textarea>
+    <div class="hint">Comma ya new line se alag karo (ek email me max 100).</div>
+
+    <label for="title">Subject / Title</label>
+    <input id="title" type="text" placeholder="VeloChat Update">
+
+    <label for="body">Message</label>
+    <textarea id="body" placeholder="Jo message bhejna hai yahan likho..."></textarea>
+
+    <button class="btn" id="sendNoticeBtn">Notice Bhejo</button>
+    <div class="status" id="noticeStatus"></div>
+  </div>
+
+  <div class="card hide" id="panel-otp">
+    <label for="otpEmail">User Email</label>
+    <input id="otpEmail" type="email" placeholder="user@gmail.com">
+    <button class="btn" id="sendOtpBtn">OTP Bhejo</button>
+
+    <label for="otpCode" style="margin-top:16px">6-Digit Code Verify Karo</label>
+    <input id="otpCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+    <button class="btn secondary" id="verifyOtpBtn">OTP Verify Karo</button>
+    <div class="status" id="otpStatus"></div>
+  </div>
+</div>
+
+<script>
+const SERVER = "https://my-chat-server-4fmw.onrender.com";
+const pill = document.getElementById("srvPill");
+const adminKeyEl = document.getElementById("adminKey");
+const saveKeyEl = document.getElementById("saveKey");
+
+try {
+  const saved = localStorage.getItem("vc_admin_key");
+  if (saved) { adminKeyEl.value = saved; saveKeyEl.checked = true; }
+} catch {}
+
+saveKeyEl.addEventListener("change", () => {
+  try {
+    if (saveKeyEl.checked && adminKeyEl.value.trim()) localStorage.setItem("vc_admin_key", adminKeyEl.value.trim());
+    else localStorage.removeItem("vc_admin_key");
+  } catch {}
+});
+adminKeyEl.addEventListener("input", () => {
+  try {
+    if (saveKeyEl.checked) localStorage.setItem("vc_admin_key", adminKeyEl.value.trim());
+  } catch {}
+});
+
+function show(id, ok, msg) {
+  const el = document.getElementById(id);
+  el.className = "status " + (ok ? "ok" : "err");
+  el.textContent = msg;
+}
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const t = btn.dataset.tab;
+    document.getElementById("panel-notice").classList.toggle("hide", t !== "notice");
+    document.getElementById("panel-otp").classList.toggle("hide", t !== "otp");
+  });
+});
+
+async function checkServer() {
+  try {
+    const r = await fetch(`${SERVER}/api/mail/status`);
+    const d = await r.json();
+    pill.textContent = d.ok && d.configured ? "Online ✓" : "Not Ready";
+  } catch {
+    pill.textContent = "Offline";
+  }
+}
+checkServer();
+
+document.getElementById("sendNoticeBtn").addEventListener("click", async () => {
+  const key = adminKeyEl.value.trim();
+  const to = document.getElementById("toEmails").value.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+  const title = document.getElementById("title").value.trim() || "Admin Notice";
+  const body = document.getElementById("body").value.trim();
+  if (!key) return show("noticeStatus", false, "ADMIN_API_KEY daalo.");
+  if (!to.length || !body) return show("noticeStatus", false, "Email aur message dono zaroori hain.");
+  if (to.length > 100) return show("noticeStatus", false, "Ek baar me max 100 emails bhej sakte ho.");
+
+  const btn = document.getElementById("sendNoticeBtn");
+  btn.disabled = true; btn.textContent = "Bhej raha hai...";
+  try {
+    const r = await fetch(`${SERVER}/api/mail/admin-notice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-key": key },
+      body: JSON.stringify({ to, title, body })
+    });
+    const d = await r.json();
+    if (d.ok) show("noticeStatus", true, `Bhej diya! (${d.sent} email)`);
+    else show("noticeStatus", false, d.error || "Send fail ho gaya.");
+  } catch (e) {
+    show("noticeStatus", false, "Network error: " + e.message);
+  }
+  btn.disabled = false; btn.textContent = "Notice Bhejo";
+});
+
+document.getElementById("sendOtpBtn").addEventListener("click", async () => {
+  const email = document.getElementById("otpEmail").value.trim();
+  if (!email) return show("otpStatus", false, "Email daalo.");
+  const btn = document.getElementById("sendOtpBtn");
+  btn.disabled = true; btn.textContent = "Bhej raha hai...";
+  try {
+    const r = await fetch(`${SERVER}/api/mail/send-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const d = await r.json();
+    if (d.ok) show("otpStatus", true, `OTP ${email} par bhej diya!`);
+    else show("otpStatus", false, d.error || "OTP fail ho gaya.");
+  } catch (e) {
+    show("otpStatus", false, "Network error: " + e.message);
+  }
+  btn.disabled = false; btn.textContent = "OTP Bhejo";
+});
+
+document.getElementById("verifyOtpBtn").addEventListener("click", async () => {
+  const email = document.getElementById("otpEmail").value.trim();
+  const code = document.getElementById("otpCode").value.trim();
+  if (!email || !code) return show("otpStatus", false, "Email aur 6-digit code daalo.");
+  try {
+    const r = await fetch(`${SERVER}/api/mail/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, code })
+    });
+    const d = await r.json();
+    if (d.ok && d.verified) show("otpStatus", true, `Verified ✓ (${d.email})`);
+    else show("otpStatus", false, d.error || "Invalid code.");
+  } catch (e) {
+    show("otpStatus", false, "Network error: " + e.message);
+  }
+});
+</script>
+</body>
+</html>
