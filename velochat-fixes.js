@@ -69,31 +69,62 @@
       return;
     }
     const myUid = __vcRealUser?.uid || localStorage.getItem(GUEST_UID_KEY) || "";
-    const cards = wrap.querySelectorAll(".group-card");
-    cards.forEach((c, idx) => {
-      const s = statuses[idx];
-      if (!s || c.dataset.vcEnhanced === "1") return;
-      c.dataset.vcEnhanced = "1";
+    const users = __vcLastState.users || [];
+    wrap.innerHTML = "";
+    statuses.forEach((s) => {
+      const u = users.find((x) => x.uid === s.user_uid) || {};
+      const name = s.user_name || u.display_name || "Member";
+      const av = u.avatar_url || "";
       const t = s.created_at ? new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      const card = document.createElement("div");
+      card.className = "group-card";
+      card.style.cssText = "display:flex;flex-direction:column;gap:10px;padding:14px;";
+
       const head = document.createElement("div");
-      head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;";
-      const meta = document.createElement("span");
-      meta.style.cssText = "font-size:12px;color:#64748b;";
-      meta.textContent = t;
-      head.appendChild(meta);
+      head.style.cssText = "display:flex;align-items:center;gap:10px;";
+      const avEl = document.createElement("div");
+      avEl.style.cssText = "width:38px;height:38px;border-radius:50%;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#dbeafe,#eff6ff);color:#2563eb;font-weight:700;font-size:15px;";
+      avEl.innerHTML = av ? `<img src="${esc(av)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc((name[0] || "U").toUpperCase());
+      head.appendChild(avEl);
+
+      const info = document.createElement("div");
+      info.style.cssText = "flex:1;min-width:0;";
+      info.innerHTML = `<div style="font-weight:700;font-size:14.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(name)}</div><div style="font-size:11.5px;color:#64748b;">${esc(t)}</div>`;
+      head.appendChild(info);
+
       if (s.user_uid === myUid && __vcSocket) {
         const del = document.createElement("button");
         del.type = "button";
         del.className = "btn btn-soft xs";
-        del.textContent = "Delete";
-        del.style.cssText = "padding:4px 10px;font-size:11px;border-radius:999px;";
+        del.style.cssText = "padding:6px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#ef4444;";
+        del.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg><span>Delete</span>`;
         del.onclick = () => {
           __vcSocket.emit("status_interact", { status_id: s.id, uid: myUid, action: "delete" });
           toast("Status deleted");
         };
         head.appendChild(del);
       }
-      c.appendChild(head);
+      card.appendChild(head);
+
+      if (s.media_url) {
+        const mediaBox = document.createElement("div");
+        mediaBox.style.cssText = "width:100%;border-radius:14px;overflow:hidden;background:rgba(15,23,42,0.05);display:flex;align-items:center;justify-content:center;max-height:360px;";
+        const img = document.createElement("img");
+        img.src = s.media_url;
+        img.alt = "";
+        img.style.cssText = "display:block;width:auto;max-width:100%;height:auto;max-height:360px;object-fit:contain;border-radius:14px;cursor:pointer;";
+        img.onclick = () => window.open(s.media_url, "_blank", "noopener");
+        mediaBox.appendChild(img);
+        card.appendChild(mediaBox);
+      }
+
+      if (s.caption) {
+        const cap = document.createElement("div");
+        cap.style.cssText = "font-size:14.5px;line-height:1.45;color:#1e293b;word-break:break-word;";
+        cap.textContent = s.caption;
+        card.appendChild(cap);
+      }
+      wrap.appendChild(card);
     });
   }
 
@@ -851,18 +882,29 @@
         ev.stopImmediatePropagation();
         openSimpleSheet("New Status", (box, close) => {
           box.innerHTML = `
-            <textarea id="vc_st_txt" rows="3" placeholder="Write a status update..." style="width:100%;border-radius:14px;border:1px solid rgba(15,23,42,0.12);padding:12px;font-size:15px;background:rgba(255,255,255,0.85);resize:none;"></textarea>
-            <input id="vc_st_file" type="file" accept="image/*" style="margin-top:8px;width:100%;font-size:13px;" />
-            <div id="vc_st_prev" style="margin-top:8px;text-align:center;"></div>
-            <button id="vc_st_post" type="button" class="btn btn-primary full" style="margin-top:10px;">Post Status</button>
+            <textarea id="vc_st_txt" rows="3" placeholder="Write a status update..." style="width:100%;border-radius:14px;border:1px solid rgba(15,23,42,0.12);padding:12px;font-size:15px;background:rgba(255,255,255,0.85);resize:none;box-sizing:border-box;"></textarea>
+            <input id="vc_st_file" type="file" accept="image/*" style="display:none;" />
+            <button id="vc_st_pick" type="button" class="btn btn-soft full" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:11px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span id="vc_st_pick_lbl">Add Photo</span>
+            </button>
+            <div id="vc_st_prev" style="margin-top:10px;display:none;position:relative;border-radius:14px;overflow:hidden;background:rgba(15,23,42,0.05);text-align:center;"></div>
+            <button id="vc_st_post" type="button" class="btn btn-primary full" style="margin-top:12px;border-radius:999px;padding:12px;font-weight:700;">Post Status</button>
           `;
           const fileEl = box.querySelector("#vc_st_file");
+          const pickBtn = box.querySelector("#vc_st_pick");
+          const pickLbl = box.querySelector("#vc_st_pick_lbl");
           const prevEl = box.querySelector("#vc_st_prev");
+          pickBtn.onclick = () => fileEl.click();
           fileEl.onchange = () => {
             const f = fileEl.files?.[0];
-            if (!f) { prevEl.innerHTML = ""; return; }
+            if (!f) { prevEl.style.display = "none"; prevEl.innerHTML = ""; pickLbl.textContent = "Add Photo"; return; }
+            pickLbl.textContent = "Change Photo";
             const r = new FileReader();
-            r.onload = () => { prevEl.innerHTML = `<img src="${r.result}" style="max-height:150px;border-radius:14px;object-fit:cover;">`; };
+            r.onload = () => {
+              prevEl.style.display = "block";
+              prevEl.innerHTML = `<img src="${r.result}" style="display:block;max-width:100%;max-height:220px;margin:0 auto;object-fit:contain;border-radius:14px;">`;
+            };
             r.readAsDataURL(f);
           };
           box.querySelector("#vc_st_post").onclick = async () => {
