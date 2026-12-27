@@ -884,3 +884,8 @@ body::after {
   width: 100%;
   text-align: center !important;
 }
+/* Fix Archived Chats overlap and Channels chip clipping */
+.search-strip { position: relative; flex-shrink: 0; }
+#chat-list { margin-top: 8px; }
+#folder-bar, .folder-bar { gap: 5px; overflow-x: auto; scrollbar-width: none; padding-right: 12px; }
+.fchip { padding: 6px 10px; font-size: 12px; flex-shrink: 0; white-space: nowrap; }
